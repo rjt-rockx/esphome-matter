@@ -1,0 +1,21 @@
+name: Compile plug example
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  esp32-c6:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Compile with dummy Wi-Fi credentials
+        run: |
+          printf 'wifi_ssid: test\nwifi_password: test-password\n' > examples/secrets.yaml
+          esphome compile examples/01-onoff-plug-c6.yaml

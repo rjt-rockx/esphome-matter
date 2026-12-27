@@ -31,7 +31,12 @@ class MatterComponent : public Component {
   void open_commissioning_window(uint16_t seconds = 300);
 
   Trigger<bool> *get_commission_trigger() { return &this->commission_trigger_; }
-  void fire_commission_trigger(bool joined) { this->commission_trigger_.trigger(joined); }
+  void fire_commission_trigger(bool joined) {
+    this->defer([this, joined]() {
+      this->commissioned_.store(joined);
+      this->commission_trigger_.trigger(joined);
+    });
+  }
 
   bool is_commissioned() const { return this->commissioned_.load(); }
 

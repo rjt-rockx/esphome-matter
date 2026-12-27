@@ -22,7 +22,8 @@ void MatterSwitch::register_with_node(::esp_matter::node_t *node) {
     case 0x010A: {  // on_off_plug_in_unit
       endpoint::on_off_plug_in_unit::config_t cfg;
       cfg.on_off.on_off = false;
-      ep = endpoint::on_off_plug_in_unit::create(node, &cfg, ENDPOINT_FLAG_NONE, this);
+      ep = endpoint::on_off_plug_in_unit::create(node, &cfg, ENDPOINT_FLAG_NONE,
+                                                   static_cast<MatterEntity *>(this));
       break;
     }
     default:
@@ -45,11 +46,10 @@ void MatterSwitch::write_state(bool state) {
     return;
 
   esp_matter_attr_val_t val = esp_matter_bool(state);
-  ::esp_matter::lock::chip_stack_lock(portMAX_DELAY);
+  ::esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
   ::esp_matter::attribute::update(this->endpoint_id_,
                                   chip::app::Clusters::OnOff::Id,
                                   chip::app::Clusters::OnOff::Attributes::OnOff::Id, &val);
-  ::esp_matter::lock::chip_stack_unlock();
 }
 
 void MatterSwitch::on_matter_attribute_update(uint32_t cluster_id, uint32_t attribute_id,
@@ -60,8 +60,8 @@ void MatterSwitch::on_matter_attribute_update(uint32_t cluster_id, uint32_t attr
   }
   if (val == nullptr || val->type != ESP_MATTER_VAL_TYPE_BOOLEAN)
     return;
-  // Reflect the inbound state but do NOT re-publish back into Matter or we'd loop.
-  this->publish_state(val->val.b);
+  // The CHIP task owns val. Copy the value before handing it to ESPHome.
+  this->defer([this, state = val->val.b]() { this->publish_state(state); });
 }
 
 }  // namespace esphome::matter

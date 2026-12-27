@@ -12,16 +12,19 @@ from typing import Any
 from esphome import automation
 import esphome.codegen as cg
 from esphome.components.esp32 import (
+    add_extra_build_file,
     add_idf_component,
     add_idf_sdkconfig_option,
+    add_src_cmake,
     only_on_variant,
+    require_certificate_bundle,
+    require_mbedtls_tls_extras,
 )
 from esphome.components.esp32.const import (
-    KEY_ESP32,
-    KEY_EXTRA_BUILD_FILES,
     VARIANT_ESP32C6,
     VARIANT_ESP32S3,
 )
+from esphome.components.network import require_ipv6
 import esphome.config_validation as cv
 from esphome.const import CONF_ID, CONF_INTERNAL
 from esphome.core import CORE, HexInt
@@ -51,7 +54,7 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 CODEOWNERS = ["@rjt-rockx"]
-AUTO_LOAD = []
+AUTO_LOAD = ["network"]
 DEPENDENCIES = ["esp32"]
 
 
@@ -93,6 +96,7 @@ CONFIG_SCHEMA = cv.All(
         }
     ).extend(cv.COMPONENT_SCHEMA),
     cv.only_on_esp32,
+    require_ipv6(CONF_MATTER),
     cv.only_with_framework("esp-idf"),
     only_on_variant(supported=[VARIANT_ESP32C6, VARIANT_ESP32S3]),
 )
@@ -221,22 +225,18 @@ def _add_partition_table() -> None:
     from pathlib import Path
 
     csv = Path(__file__).parent / "partitions.csv"
-    CORE.data.setdefault(KEY_ESP32, {}).setdefault(KEY_EXTRA_BUILD_FILES, {})[
-        "partitions.csv"
-    ] = {"path": str(csv)}
+    add_extra_build_file("partitions.csv", csv)
 
 
 def _add_sdkconfig() -> None:
     add_idf_sdkconfig_option("CONFIG_PARTITION_TABLE_CUSTOM", True)
     add_idf_sdkconfig_option("CONFIG_PARTITION_TABLE_FILENAME", "partitions.csv")
-    add_idf_sdkconfig_option("CONFIG_PARTITION_TABLE_OFFSET", 0xC000)
     add_idf_sdkconfig_option("CONFIG_ESPTOOLPY_FLASHSIZE_4MB", True)
 
     add_idf_sdkconfig_option("CONFIG_BT_ENABLED", True)
     add_idf_sdkconfig_option("CONFIG_BT_NIMBLE_ENABLED", True)
     add_idf_sdkconfig_option("CONFIG_BT_NIMBLE_ENABLE_CONN_REATTEMPT", False)
 
-    add_idf_sdkconfig_option("CONFIG_LWIP_IPV6_AUTOCONFIG", True)
     add_idf_sdkconfig_option("CONFIG_LWIP_IPV6_NUM_ADDRESSES", 6)
     add_idf_sdkconfig_option("CONFIG_LWIP_HOOK_IP6_ROUTE_DEFAULT", True)
     add_idf_sdkconfig_option("CONFIG_LWIP_HOOK_ND6_GET_GW_DEFAULT", True)
@@ -249,6 +249,22 @@ def _add_sdkconfig() -> None:
 
 async def to_code(config: ConfigType) -> None:
     cg.add_define("USE_MATTER")
+    # esp-matter looks for the IDF application target under "main" by default.
+    cg.add_cmake_arg("EXECUTABLE_COMPONENT_NAME", "src")
+    # The bundled CHIP closure-control comparisons are ambiguous with
+    # C++20 rewritten equality operators. Use C++17 only for that source.
+    add_src_cmake(
+        """\
+idf_component_get_property(matter_dir espressif__esp_matter COMPONENT_DIR)
+set(closure_dir "${matter_dir}/connectedhomeip/connectedhomeip/src/app/clusters/closure-control-server")
+set_property(SOURCE "${closure_dir}/closure-control-cluster-logic.cpp"
+             DIRECTORY "${matter_dir}" APPEND PROPERTY COMPILE_OPTIONS "-std=gnu++17")
+"""
+    )
+    require_certificate_bundle()
+    require_mbedtls_tls_extras(
+        ("CONFIG_MBEDTLS_CCM_C", "CONFIG_MBEDTLS_ECDSA_DETERMINISTIC")
+    )
     _add_partition_table()
     _add_sdkconfig()
     add_idf_component(
@@ -284,7 +300,9 @@ OpenCommissioningWindowAction = matter_ns.class_(
 )
 
 
-@automation.register_action("matter.factory_reset", FactoryResetAction, ACTION_SCHEMA)
+@automation.register_action(
+    "matter.factory_reset", FactoryResetAction, ACTION_SCHEMA, synchronous=True
+)
 async def factory_reset_action(config, action_id, template_arg, args):
     var = cg.new_Pvariable(action_id, template_arg)
     await cg.register_parented(var, config[CONF_ID])
@@ -295,6 +313,7 @@ async def factory_reset_action(config, action_id, template_arg, args):
     "matter.open_commissioning_window",
     OpenCommissioningWindowAction,
     ACTION_SCHEMA,
+    synchronous=True,
 )
 async def open_commissioning_window_action(config, action_id, template_arg, args):
     var = cg.new_Pvariable(action_id, template_arg)
