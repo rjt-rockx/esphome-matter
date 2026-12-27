@@ -21,8 +21,10 @@ esp32:
   board: esp32-c6-devkitc-1
   framework:
     type: esp-idf
+    version: 5.5.4
 
 matter:
+  id: matter1
 
 switch:
   - platform: matter
@@ -77,8 +79,14 @@ Standards Alliance VID and your own DAC chain: see `scripts/mfg-tool-wrapper.sh`
 
 ## Building the spike
 
+Use Python 3.12 or newer with ESPHome 2026.12.2. The example loads the
+local component and pins ESP-IDF 5.5.4 for esp-matter 1.5.0. ESPHome warns
+about this framework pin. Matter requires IPv6, which the component
+requests automatically. Create `examples/secrets.yaml` with `wifi_ssid`
+and `wifi_password` before compiling.
+
 ```sh
-# Build:
+python -m pip install -r requirements.txt
 esphome compile examples/01-onoff-plug-c6.yaml
 
 # Flash firmware:
@@ -89,12 +97,12 @@ esphome upload examples/01-onoff-plug-c6.yaml
 ./scripts/flash-factory.sh out/factory/fff2_8001/<serial>-partition.bin /dev/ttyUSB0
 ```
 
-`dump_config` prints the QR code URL and manual pairing code on boot.
+The startup log includes the QR code URL and manual pairing code on boot.
 
 ## What works today
 
-Nothing yet. This repo is the Phase 0 skeleton. First commissioning attempt
-is the next milestone; everything below it is unverified.
+The ESP32-C6 plug example is the build target. Flashing, factory data,
+commissioning and switch operation still need verification on a board.
 
 ## License
 

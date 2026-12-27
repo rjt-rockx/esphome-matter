@@ -37,11 +37,10 @@ That mirrors how ESPHome ships per-platform code (`sensor/`, `binary_sensor/`,
   `cv.GenerateID`, `cg.new_Pvariable`.
 - Keep Matter SDK headers out of public headers when possible; include them
   only in `.cpp` files to keep compile times sane.
-- All cross-task entity writes from Matter to ESPHome state must defer via
-  `chip::DeviceLayer::SystemLayer().ScheduleWork(...)`; never call
-  `publish_state` directly from a CHIP callback.
-- ESPHome to Matter writes go inside a `::esp_matter::lock::chip_stack_lock`
-  scope.
+- Use ESPHome's `Component::defer` to publish state and run automations on
+  the main loop. Copy values owned by the CHIP task before returning from
+  its callback.
+- Wrap ESPHome writes to Matter in `::esp_matter::lock::ScopedChipStackLock`.
 
 ## Prior art
 

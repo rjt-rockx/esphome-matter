@@ -25,7 +25,7 @@ static esp_err_t matter_attribute_update_cb(::esp_matter::attribute::callback_ty
   if (type != ::esp_matter::attribute::PRE_UPDATE || g_matter == nullptr || priv_data == nullptr) {
     return ESP_OK;
   }
-  auto *entity = reinterpret_cast<MatterEntity *>(priv_data);
+  auto *entity = static_cast<MatterEntity *>(priv_data);
   entity->on_matter_attribute_update(cluster_id, attribute_id, val);
   return ESP_OK;
 }
@@ -112,8 +112,8 @@ void MatterComponent::setup() {
   char qr_buf[chip::QRCodeBasicSetupPayloadGenerator::kMaxQRCodeBase38RepresentationLength + 1];
   chip::MutableCharSpan qr_span(qr_buf);
   if (chip::QRCodeBasicSetupPayloadGenerator(payload).payloadBase38Representation(qr_span) == CHIP_NO_ERROR) {
-    ESP_LOGI(TAG, "QR: MT:%s", qr_buf);
-    ESP_LOGI(TAG, "QR URL: https://project-chip.github.io/connectedhomeip/qrcode.html?data=MT%%3A%s", qr_buf);
+    ESP_LOGI(TAG, "QR: %s", qr_buf);
+    ESP_LOGI(TAG, "QR URL: https://project-chip.github.io/connectedhomeip/qrcode.html?data=%s", qr_buf);
   }
 
   char manual_buf[chip::kManualSetupLongCodeCharLength + 1];
@@ -144,6 +144,7 @@ void MatterComponent::factory_reset() {
 }
 
 void MatterComponent::open_commissioning_window(uint16_t seconds) {
+  ::esp_matter::lock::ScopedChipStackLock lock(portMAX_DELAY);
   auto &mgr = chip::Server::GetInstance().GetCommissioningWindowManager();
   if (mgr.IsCommissioningWindowOpen())
     return;
