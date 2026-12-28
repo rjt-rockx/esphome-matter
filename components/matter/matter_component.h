@@ -2,10 +2,12 @@
 
 #include "esphome/core/defines.h"
 #ifdef USE_MATTER
+#include "entities/text_sensors.h"
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
-#include "matter_text_sensors.h"
 
+#include "entities/lights.h"
+#include "entities/sensors.h"
 #include "matter_attributes.h"
 #include "matter_cover.h"
 #include "matter_climate.h"
@@ -17,10 +19,7 @@
 #include "matter_fan.h"
 #include "matter_filter_monitoring.h"
 #include "matter_generic_switch.h"
-#include "matter_lights.h"
 #include "matter_lock.h"
-#include "matter_sensors.h"
-#include "matter_generic_switch.h"
 #include "matter_switch.h"
 #include "matter_valve.h"
 
@@ -151,7 +150,7 @@ public:
         update_code_driven_sensor_attribute<ClusterT, ValueT, Setter>));
   }
 
-  // Defined in matter_sensors.cpp
+  // Defined in entities/sensors.cpp
   void register_concentration_sensor(sensor::Sensor *sensor,
                                      uint16_t endpoint_id, uint32_t cluster_id,
                                      uint32_t attribute_id,

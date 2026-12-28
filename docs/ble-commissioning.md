@@ -59,7 +59,7 @@ and cannot compile against NimBLE; the two host stacks are mutually exclusive in
 Bluedroid, but its Bluedroid backend registers global GAP/GATTS callbacks
 (`esp_ble_gap_register_callback`, `esp_ble_gatts_register_callback`) that would replace the ones `esp32_ble` registers.
 A shim that forwards these into `esp32_ble`'s `add_gap_event_handler`/`add_gatts_event_handler` (via the linker
-`--wrap`, as `matter_wifi_stack.cpp` does for Wi-Fi) is feasible on paper but was judged too risky without hardware
+`--wrap`, as `overrides/wifi_stack.cpp` does for Wi-Fi) is feasible on paper but was judged too risky without hardware
 testing, so it is not implemented.
 
 With `wifi:`, `openthread:` or `ethernet:` configured, the CHIP BLE stack is not built (`CONFIG_ENABLE_CHIPOBLE=n`) and ESPHome BLE

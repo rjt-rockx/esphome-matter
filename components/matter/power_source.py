@@ -625,7 +625,7 @@ async def register(endpoint, var) -> None:
         if sensor_attribute.create_attribute:
             endpoint.optional_attributes.append((cluster, attribute))
         sensor = await cg.get_variable(binding.sensor_id)
-        includes.add('#include "esphome/components/matter/matter_sensors.h"')
+        includes.add('#include "esphome/components/matter/entities/sensors.h"')
         if sensor_attribute.sensor_type is BinarySensor:
             cg.add(
                 var.register_binary_sensor_attribute(

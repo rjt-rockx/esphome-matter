@@ -12,7 +12,7 @@ spec name in many places and is not available at all for some clusters and
 features.
 
 This tool parses the esp-matter headers that the pinned esp_matter component
-(davidvtwout/esp_matter 1.6.0~2 with the legacy data model, i.e.
+(davidvtwout/esp_matter 1.6.1~3 with the legacy data model, i.e.
 CONFIG_ESP_MATTER_ENABLE_GENERATED_DATA_MODEL is not set) is built from:
 
     components/esp_matter/data_model/legacy/esp_matter_cluster_impl.h

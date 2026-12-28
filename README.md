@@ -56,7 +56,7 @@ Flash it, watch the log for the `SetupQRCode` / `Manual pairing code` lines, and
 |---|---|
 | Chip | ESP32 family with the **ESP-IDF** framework (Arduino is not supported). CI compiles for ESP32-C6 (Wi-Fi, Thread, closure and power configs), ESP32-H2 (Thread), ESP32-S3 (Wi-Fi) and ESP32-C3 (Wi-Fi). Other variants, including classic ESP32 and C5, are not covered by CI; classic ESP32 is Wi-Fi only. On 4 MB flash the firmware is tight, see [troubleshooting](docs/troubleshooting.md#flash-size-especially-on-4-mb-boards). |
 | Transports | **Wi-Fi** (`wifi:`), **Thread** (`openthread:`, needs a Thread border router), **Ethernet** (`ethernet:`, experimental, [docs](docs/ethernet.md)), or **BLE commissioning** when none of those is configured ([docs](docs/ble-commissioning.md)). |
-| ESPHome | CI validates configs and runs unit tests against ESPHome **2026.6.0**, **2026.7.4** and **dev**, and compiles firmware on dev and a release. The native ESP-IDF toolchain (the ESPHome default) is supported from **2026.9.0**; on older versions add `toolchain: platformio` under `esp32:` (`tests/validate.sh` applies the same rule). Thread needs 2026.6.0 or newer. |
+| ESPHome | **2026.9.0** or newer (as upstream requires), with the native ESP-IDF toolchain (the ESPHome default). CI validates configs and runs unit tests against ESPHome **2026.9.0**, **2026.10.2**, **2026.12.2** and **dev**, and compiles firmware on dev and a release. The PlatformIO toolchain still builds but is no longer tested; the component warns when it is used. |
 | Network | IPv6 enabled (`network: enable_ipv6: true`) and a network that passes mDNS and IPv6 multicast. |
 
 ## Install

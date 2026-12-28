@@ -242,7 +242,7 @@ value.
 `matter_light_binding.h` (host-tested in `tests/cpp/test_light_binding.cpp`) is the
 state machine of `MatterLightMapping`, which keeps the entity hooks, the TLV
 decoding of the transition commands and the CHIP cluster calls
-(`matter_lights.cpp`). `MatterBinding<LightOutbound, LightInbound>`, boot sync
+(`entities/lights.cpp`). `MatterBinding<LightOutbound, LightInbound>`, boot sync
 `NONE`, no settle, `reconcile_after_apply = false` (a skipped push still reconciles).
 
 - **Inbound** is an ordered list (newest 8 kept; if items had to be dropped the

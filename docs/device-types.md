@@ -23,7 +23,7 @@ The plug-in unit and mounted load device types can be backed by a light as well,
 | `mounted_dimmable_load_control` | Level Control (brightness) | `light_id`, `min_level`, `max_level`, `on_off_transition_time` |
 | `on_off_plug_in_unit`, `mounted_on_off_control` | On/Off only, or Level Control when added with `clusters: level_control:` | `light_id`, `on_off_transition_time` |
 
-Level, color temperature and color are supported, and state is synchronized both ways between the ESPHome light and Matter. XY color is always available on `extended_color_light`; hue/saturation, enhanced hue and color loop are optional features (`with_features`). See [lights.md](lights.md) for details, startup behaviour and the FAQ, and [examples/extended-color-light.yaml](../examples/extended-color-light.yaml) for a full example.
+Level, color temperature and color are supported, and state is synchronized both ways between the ESPHome light and Matter. XY color is always available on `extended_color_light`; hue/saturation, enhanced hue and color loop are optional features (`with_features`). Apple Home only shows a color picker when `hue_and_saturation` is enabled; Home Assistant can set color through XY without it. See [lights.md](lights.md) for details, startup behaviour and the FAQ, and [examples/extended-color-light.yaml](../examples/extended-color-light.yaml) for a full example.
 
 ```yaml
 matter:

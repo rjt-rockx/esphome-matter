@@ -121,7 +121,7 @@
           "add_takes_config": false
         },
         "Auxiliary": {
-          "namespace": null,
+          "namespace": "auxiliary",
           "add_takes_config": false
         }
       },
@@ -133,7 +133,7 @@
         "AccessControlEntriesPerFabric": "create_access_control_entries_per_fabric",
         "CommissioningARL": "create_commissioning_arl",
         "ARL": "create_arl",
-        "AuxiliaryACL": null
+        "AuxiliaryACL": "create_auxiliary_acl"
       }
     },
     "Actions": {
@@ -315,7 +315,7 @@
         "TCUpdateDeadline": "create_tc_update_deadline",
         "RecoveryIdentifier": null,
         "NetworkRecoveryReason": null,
-        "IsCommissioningWithoutPower": null
+        "IsCommissioningWithoutPower": "create_is_commissioning_without_power"
       }
     },
     "NetworkCommissioning": {
@@ -331,6 +331,10 @@
           "add_takes_config": false
         },
         "EthernetNetworkInterface": {
+          "namespace": null,
+          "add_takes_config": false
+        },
+        "PerDeviceCredentials": {
           "namespace": null,
           "add_takes_config": false
         }
@@ -1705,6 +1709,10 @@
         "ManuallyOperable": {
           "namespace": "manually_operable",
           "add_takes_config": false
+        },
+        "Access": {
+          "namespace": null,
+          "add_takes_config": false
         }
       },
       "attributes": {
@@ -1750,6 +1758,10 @@
         },
         "Modulation": {
           "namespace": "modulation",
+          "add_takes_config": false
+        },
+        "Access": {
+          "namespace": null,
           "add_takes_config": false
         }
       },
@@ -2742,6 +2754,57 @@
         "AllowedVendorList": "create_allowed_vendor_list"
       }
     },
+    "MediaFileManagement": {
+      "namespace": null,
+      "feature_flags": false,
+      "features": {
+        "MediaSharing": {
+          "namespace": null,
+          "add_takes_config": false
+        }
+      },
+      "attributes": {
+        "TotalStorage": null,
+        "AvailableStorage": null,
+        "AvailableFiles": null,
+        "SupportedMimeTypes": null
+      }
+    },
+    "AudioControl": {
+      "namespace": null,
+      "feature_flags": false,
+      "features": {
+        "Decibel": {
+          "namespace": null,
+          "add_takes_config": false
+        },
+        "BasicEqualizer": {
+          "namespace": null,
+          "add_takes_config": false
+        }
+      },
+      "attributes": {
+        "SoftMuted": null,
+        "PhysicallyMuted": null,
+        "Volume": null,
+        "MinDeviceVolume": null,
+        "MaxDeviceVolume": null,
+        "MaxDeviceVolumeDB": null,
+        "MaxUserVolume": null,
+        "DefaultStepSize": null,
+        "SetVolumeUnmutePolicy": null,
+        "IncreaseVolumeUnmutePolicy": null,
+        "IncreaseVolumeUnmuteVolume": null,
+        "DecreaseVolumeUnmutePolicy": null,
+        "StartUpMuted": null,
+        "StartUpVolume": null,
+        "Bass": null,
+        "Mid": null,
+        "Treble": null,
+        "MinCorrection": null,
+        "MaxCorrection": null
+      }
+    },
     "ZoneManagement": {
       "namespace": "zone_management",
       "feature_flags": false,
@@ -3068,6 +3131,14 @@
         "MeteredQuantityTimestamp": "create_metered_quantity_timestamp",
         "TariffUnit": "create_tariff_unit",
         "MaximumMeteredQuantities": "create_maximum_metered_quantities"
+      }
+    },
+    "TestHiddenManufacturerSpecific": {
+      "namespace": null,
+      "feature_flags": false,
+      "features": {},
+      "attributes": {
+        "TEST_ATTRIBUTE": null
       }
     }
   },

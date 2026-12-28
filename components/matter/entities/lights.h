@@ -6,7 +6,7 @@
 #include "esphome/components/light/light_color_values.h"
 #include "esphome/components/light/light_state.h"
 #include "esphome/core/optional.h"
-#include "matter_light_binding.h"
+#include "../matter_light_binding.h"
 
 #include <esp_matter.h>
 

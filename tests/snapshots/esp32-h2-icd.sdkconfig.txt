@@ -1,4 +1,4 @@
-CONFIG_CHIP_PROJECT_CONFIG="<REPO>/components/matter/matter_chip_config.h"
+CONFIG_CHIP_PROJECT_CONFIG="<REPO>/tests/configs/.esphome/build/matter-ci-h2-icd/esphome_matter_project_config.h"
 CONFIG_ENABLE_CHIPOBLE=n
 CONFIG_ENABLE_ETHERNET_TELEMETRY=n
 CONFIG_ENABLE_ICD_CIP=n

@@ -36,7 +36,8 @@ matter:
       extended_color_light:
         light_id: rgbww_light
         min_level: 20%
-        # Besides XY and color temperature, also support controllers that set the colour using hue and saturation.
+        # Besides XY and color temperature, also support controllers that set the colour using hue and saturation
+        # (Apple Home only shows a color picker when hue/saturation is enabled).
         # A Matter color loop runs the ESPHome effect named below. See docs/lights.md.
         with_features:
           - Hue And Saturation

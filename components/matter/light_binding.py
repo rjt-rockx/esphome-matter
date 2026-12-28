@@ -1,6 +1,6 @@
 """Binding of an ESPHome light to the Matter OnOff, LevelControl and ColorControl clusters.
 
-The runtime mapping lives in matter_lights.cpp and looks at the clusters and
+The runtime mapping lives in entities/lights.cpp and looks at the clusters and
 attributes of the endpoint, not at the device type. This module has the YAML
 surface (`light_id` and its options) and the code generation helpers.
 """

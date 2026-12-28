@@ -730,7 +730,7 @@ class Endpoint:
                 self._cluster_configs, device_type, device_config
             )
             self.global_includes.add(
-                '#include "esphome/components/matter/matter_sensors.h"'
+                '#include "esphome/components/matter/entities/sensors.h"'
             )
 
         # Register ESPHome entities
@@ -738,7 +738,7 @@ class Endpoint:
             light_ = await cg.get_variable(device_config[CONF_LIGHT_ID])
             self._light_variables[device_type.name] = light_
             self.global_includes.add(
-                '#include "esphome/components/matter/matter_lights.h"'
+                '#include "esphome/components/matter/entities/lights.h"'
             )
             register_light_args = [light_, self._endpoint_id]
             if loop_effect := device_config.get(light_binding.CONF_COLOR_LOOP_EFFECT):
@@ -1007,7 +1007,7 @@ class Endpoint:
         if device_type.name == "soil_sensor":
             # The code driven Soil Measurement cluster aborts at startup without limits.
             self.global_includes.add(
-                '#include "esphome/components/matter/matter_sensors.h"'
+                '#include "esphome/components/matter/entities/sensors.h"'
             )
             lines.append(
                 "esphome::matter::set_soil_moisture_limits(esp_matter::endpoint::get_id(endpoint));"

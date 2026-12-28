@@ -3481,6 +3481,22 @@
             "choice": "a"
           }
         }
+      },
+      "3": {
+        "code": "PDC",
+        "name": "PerDeviceCredentials",
+        "conformance": {
+          "otherwise": [
+            {
+              "provisional": true
+            },
+            {
+              "mandatory": {
+                "feature": "WI"
+              }
+            }
+          ]
+        }
       }
     },
     "attributes": {
@@ -3669,6 +3685,29 @@
             "name": "Breadcrumb",
             "type": "int64u",
             "optional": true
+          },
+          {
+            "id": 3,
+            "name": "NetworkIdentity",
+            "type": "octet_string",
+            "optional": true,
+            "length": 140
+          },
+          {
+            "id": 4,
+            "name": "ClientIdentifier",
+            "type": "octet_string",
+            "optional": true,
+            "length": 20,
+            "min_length": 20
+          },
+          {
+            "id": 5,
+            "name": "PossessionNonce",
+            "type": "octet_string",
+            "optional": true,
+            "length": 32,
+            "min_length": 32
           }
         ],
         "conformance": {
@@ -3792,6 +3831,38 @@
               }
             ]
           }
+        }
+      },
+      "QueryIdentity": {
+        "id": 9,
+        "args": [
+          {
+            "id": 0,
+            "name": "KeyIdentifier",
+            "type": "octet_string",
+            "length": 20,
+            "min_length": 20
+          },
+          {
+            "id": 1,
+            "name": "PossessionNonce",
+            "type": "octet_string",
+            "optional": true,
+            "length": 32,
+            "min_length": 32
+          }
+        ],
+        "conformance": {
+          "otherwise": [
+            {
+              "provisional": true
+            },
+            {
+              "mandatory": {
+                "feature": "PDC"
+              }
+            }
+          ]
         }
       }
     },
@@ -7013,7 +7084,7 @@
   },
   "63": {
     "name": "Group Key Management",
-    "revision": 3,
+    "revision": 4,
     "features": {
       "0": {
         "code": "CS",
@@ -7159,16 +7230,6 @@
                 "name": "EpochStartTime2",
                 "type": "int64u",
                 "nullable": true
-              },
-              {
-                "id": 8,
-                "name": "GroupKeyMulticastPolicy",
-                "type": "enum8",
-                "max": 1,
-                "enum_values": {
-                  "per_group_id": 0,
-                  "all_nodes": 1
-                }
               }
             ]
           }
@@ -12617,7 +12678,8 @@
               "optional": true
             }
           ]
-        }
+        },
+        "esp_matter_namespace": "soc_reporting"
       },
       "2": {
         "code": "PNC",
@@ -12652,7 +12714,8 @@
               "optional": true
             }
           ]
-        }
+        },
+        "esp_matter_namespace": "v2x"
       }
     },
     "attributes": {
@@ -13871,7 +13934,8 @@
         "name": "Unbolt",
         "conformance": {
           "optional": true
-        }
+        },
+        "esp_matter_namespace": "unbolting"
       },
       "13": {
         "code": "ALIRO",
@@ -13915,7 +13979,8 @@
         "name": "WeekDayAccessSchedules",
         "conformance": {
           "optional": true
-        }
+        },
+        "esp_matter_namespace": "weekday_access_schedules"
       },
       "5": {
         "code": "DPS",
@@ -13943,7 +14008,8 @@
         "name": "CredentialsOverTheAirAccess",
         "conformance": {
           "optional": true
-        }
+        },
+        "esp_matter_namespace": "credential_over_the_air_access"
       },
       "8": {
         "code": "USR",
@@ -16223,7 +16289,7 @@
   },
   "260": {
     "name": "Closure Control",
-    "revision": 1,
+    "revision": 2,
     "features": {
       "0": {
         "code": "PS",
@@ -16312,6 +16378,20 @@
         "conformance": {
           "optional": true
         }
+      },
+      "9": {
+        "code": "ACC",
+        "name": "Access",
+        "conformance": {
+          "otherwise": [
+            {
+              "provisional": true
+            },
+            {
+              "optional": true
+            }
+          ]
+        }
       }
     },
     "attributes": {
@@ -16322,7 +16402,7 @@
         "server": true,
         "max": 259200,
         "writable": false,
-        "optional": false,
+        "optional": true,
         "conformance": {
           "optional": {
             "and": [
@@ -16378,7 +16458,7 @@
         "server": true,
         "max": 3,
         "writable": false,
-        "optional": false,
+        "optional": true,
         "conformance": {
           "mandatory": {
             "feature": "LT"
@@ -16444,6 +16524,59 @@
           "mandatory": {
             "feature": "CL"
           }
+        }
+      },
+      "GroupedMoveTo": {
+        "id": 3,
+        "args": [
+          {
+            "id": 0,
+            "name": "Position",
+            "type": "enum8",
+            "max": 4,
+            "optional": true,
+            "enum_values": {
+              "move_to_fully_closed": 0,
+              "move_to_fully_open": 1,
+              "move_to_pedestrian_position": 2,
+              "move_to_ventilation_position": 3,
+              "move_to_signature_position": 4
+            }
+          },
+          {
+            "id": 1,
+            "name": "Latch",
+            "type": "boolean",
+            "optional": true
+          },
+          {
+            "id": 2,
+            "name": "Speed",
+            "type": "enum8",
+            "max": 3,
+            "default": "0x00",
+            "optional": true,
+            "enum_values": {
+              "auto": 0,
+              "low": 1,
+              "medium": 2,
+              "high": 3
+            }
+          }
+        ],
+        "conformance": {
+          "otherwise": [
+            {
+              "provisional": true
+            },
+            {
+              "mandatory": {
+                "not": {
+                  "feature": "ACC"
+                }
+              }
+            }
+          ]
         }
       }
     },
@@ -16512,7 +16645,7 @@
   },
   "261": {
     "name": "Closure Dimension",
-    "revision": 1,
+    "revision": 2,
     "features": {
       "0": {
         "code": "PS",
@@ -16598,6 +16731,20 @@
             }
           }
         }
+      },
+      "8": {
+        "code": "ACC",
+        "name": "Access",
+        "conformance": {
+          "otherwise": [
+            {
+              "provisional": true
+            },
+            {
+              "optional": true
+            }
+          ]
+        }
       }
     },
     "attributes": {
@@ -16624,7 +16771,7 @@
         "server": true,
         "max": 10000,
         "writable": false,
-        "optional": false,
+        "optional": true,
         "default": "0",
         "conformance": {
           "mandatory": {
@@ -16639,7 +16786,7 @@
         "server": true,
         "max": 10000,
         "writable": false,
-        "optional": false,
+        "optional": true,
         "default": "0",
         "conformance": {
           "mandatory": {
@@ -16654,7 +16801,7 @@
         "server": true,
         "max": 1,
         "writable": false,
-        "optional": false,
+        "optional": true,
         "conformance": {
           "mandatory": {
             "feature": "UT"
@@ -16667,7 +16814,7 @@
         "type": "UnitRangeStruct",
         "server": true,
         "writable": false,
-        "optional": false,
+        "optional": true,
         "conformance": {
           "mandatory": {
             "feature": "UT"
@@ -16680,7 +16827,7 @@
         "type": "RangePercent100thsStruct",
         "server": true,
         "writable": false,
-        "optional": false,
+        "optional": true,
         "conformance": {
           "mandatory": {
             "feature": "LM"
@@ -16694,7 +16841,7 @@
         "server": true,
         "max": 11,
         "writable": false,
-        "optional": false,
+        "optional": true,
         "conformance": {
           "mandatory": {
             "feature": "TR"
@@ -16708,7 +16855,7 @@
         "server": true,
         "max": 10,
         "writable": false,
-        "optional": false,
+        "optional": true,
         "conformance": {
           "mandatory": {
             "feature": "RO"
@@ -16722,7 +16869,7 @@
         "server": true,
         "max": 10,
         "writable": false,
-        "optional": false,
+        "optional": true,
         "conformance": {
           "mandatory": {
             "feature": "RO"
@@ -16736,7 +16883,7 @@
         "server": true,
         "max": 4,
         "writable": false,
-        "optional": false,
+        "optional": true,
         "conformance": {
           "mandatory": {
             "feature": "MD"
@@ -16750,7 +16897,7 @@
         "server": true,
         "max": 3,
         "writable": false,
-        "optional": false,
+        "optional": true,
         "conformance": {
           "mandatory": {
             "feature": "LT"
@@ -16828,6 +16975,107 @@
           "mandatory": {
             "feature": "PS"
           }
+        }
+      },
+      "GroupedSetTarget": {
+        "id": 2,
+        "args": [
+          {
+            "id": 0,
+            "name": "Position",
+            "type": "int16u",
+            "optional": true
+          },
+          {
+            "id": 1,
+            "name": "Latch",
+            "type": "boolean",
+            "optional": true
+          },
+          {
+            "id": 2,
+            "name": "Speed",
+            "type": "enum8",
+            "max": 3,
+            "default": "0x00",
+            "optional": true,
+            "enum_values": {
+              "auto": 0,
+              "low": 1,
+              "medium": 2,
+              "high": 3
+            }
+          }
+        ],
+        "conformance": {
+          "otherwise": [
+            {
+              "provisional": true
+            },
+            {
+              "mandatory": {
+                "not": {
+                  "feature": "ACC"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "GroupedStep": {
+        "id": 3,
+        "args": [
+          {
+            "id": 0,
+            "name": "Direction",
+            "type": "enum8",
+            "max": 1,
+            "enum_values": {
+              "decrease": 0,
+              "increase": 1
+            }
+          },
+          {
+            "id": 1,
+            "name": "NumberOfSteps",
+            "type": "int16u",
+            "min": 1
+          },
+          {
+            "id": 2,
+            "name": "Speed",
+            "type": "enum8",
+            "max": 3,
+            "default": "0x00",
+            "optional": true,
+            "enum_values": {
+              "auto": 0,
+              "low": 1,
+              "medium": 2,
+              "high": 3
+            }
+          }
+        ],
+        "conformance": {
+          "otherwise": [
+            {
+              "provisional": true
+            },
+            {
+              "mandatory": {
+                "and": [
+                  {
+                    "feature": "PS"
+                  },
+                  {
+                    "not": {
+                      "feature": "ACC"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
         }
       }
     }
@@ -18844,7 +19092,7 @@
   },
   "514": {
     "name": "Fan Control",
-    "revision": 5,
+    "revision": 6,
     "features": {
       "0": {
         "code": "SPD",
@@ -18858,7 +19106,8 @@
         "name": "Auto",
         "conformance": {
           "optional": true
-        }
+        },
+        "esp_matter_namespace": "fan_auto"
       },
       "2": {
         "code": "RCK",
@@ -19137,7 +19386,8 @@
               "optional": true
             }
           ]
-        }
+        },
+        "esp_matter_namespace": "hue_saturation"
       },
       "1": {
         "code": "EHUE",
@@ -21088,7 +21338,7 @@
   },
   "1024": {
     "name": "Illuminance Measurement",
-    "revision": 3,
+    "revision": 5,
     "attributes": {
       "0": {
         "define": "ILLUM_MEASURED_VALUE",
@@ -21149,7 +21399,7 @@
   },
   "1026": {
     "name": "Temperature Measurement",
-    "revision": 4,
+    "revision": 6,
     "attributes": {
       "0": {
         "define": "TEMP_MEASURED_VALUE",
@@ -24679,6 +24929,532 @@
       }
     }
   },
+  "1297": {
+    "name": "Media File Management",
+    "revision": 1,
+    "features": {
+      "0": {
+        "code": "MS",
+        "name": "MediaSharing",
+        "conformance": {
+          "optional": true
+        }
+      }
+    },
+    "attributes": {
+      "0": {
+        "define": "TOTAL_STORAGE",
+        "name": "TotalStorage",
+        "type": "int64u",
+        "server": true,
+        "writable": false,
+        "optional": false,
+        "default": "0"
+      },
+      "1": {
+        "define": "AVAILABLE_STORAGE",
+        "name": "AvailableStorage",
+        "type": "int64u",
+        "server": true,
+        "writable": false,
+        "optional": false,
+        "default": "0"
+      },
+      "2": {
+        "define": "AVAILABLE_FILES",
+        "name": "AvailableFiles",
+        "type": "array",
+        "server": true,
+        "writable": false,
+        "optional": false
+      },
+      "3": {
+        "define": "SUPPORTED_MIME_TYPES",
+        "name": "SupportedMimeTypes",
+        "type": "array",
+        "server": true,
+        "writable": false,
+        "optional": false
+      }
+    },
+    "commands": {
+      "AddFile": {
+        "id": 0,
+        "args": [
+          {
+            "id": 0,
+            "name": "Name",
+            "type": "char_string",
+            "length": 128
+          },
+          {
+            "id": 1,
+            "name": "Size",
+            "type": "int64u"
+          },
+          {
+            "id": 2,
+            "name": "MimeType",
+            "type": "long_char_string",
+            "length": 256
+          },
+          {
+            "id": 3,
+            "name": "ImageUri",
+            "type": "long_char_string",
+            "length": 256
+          }
+        ]
+      },
+      "DeleteFile": {
+        "id": 2,
+        "args": [
+          {
+            "id": 0,
+            "name": "FileID",
+            "type": "int64u"
+          }
+        ]
+      },
+      "RequestSharedFiles": {
+        "id": 3,
+        "args": [
+          {
+            "id": 0,
+            "name": "ClientName",
+            "type": "char_string",
+            "length": 128
+          },
+          {
+            "id": 1,
+            "name": "RequestID",
+            "type": "int16u"
+          },
+          {
+            "id": 2,
+            "name": "SupportedMimeTypes",
+            "type": "char_string",
+            "optional": true,
+            "nullable": true,
+            "array": true,
+            "length": 64
+          }
+        ],
+        "conformance": {
+          "mandatory": {
+            "feature": "MS"
+          }
+        }
+      },
+      "GetSharedFile": {
+        "id": 4,
+        "args": [
+          {
+            "id": 0,
+            "name": "ResponseID",
+            "type": "int16u"
+          }
+        ],
+        "conformance": {
+          "mandatory": {
+            "feature": "MS"
+          }
+        }
+      },
+      "OfferFile": {
+        "id": 6,
+        "args": [
+          {
+            "id": 0,
+            "name": "ClientName",
+            "type": "char_string",
+            "length": 128
+          },
+          {
+            "id": 1,
+            "name": "Name",
+            "type": "char_string",
+            "length": 128
+          },
+          {
+            "id": 2,
+            "name": "Size",
+            "type": "int64u"
+          },
+          {
+            "id": 3,
+            "name": "MimeType",
+            "type": "long_char_string",
+            "length": 256
+          },
+          {
+            "id": 4,
+            "name": "ImageUri",
+            "type": "long_char_string",
+            "length": 256
+          }
+        ],
+        "conformance": {
+          "mandatory": {
+            "feature": "MS"
+          }
+        }
+      }
+    }
+  },
+  "1298": {
+    "name": "Audio Control",
+    "revision": 1,
+    "features": {
+      "0": {
+        "code": "DB",
+        "name": "Decibel",
+        "conformance": {
+          "optional": true
+        }
+      },
+      "1": {
+        "code": "BEQ",
+        "name": "BasicEqualizer",
+        "conformance": {
+          "optional": true
+        }
+      }
+    },
+    "attributes": {
+      "0": {
+        "define": "SOFT_MUTED",
+        "name": "SoftMuted",
+        "type": "boolean",
+        "server": true,
+        "writable": false,
+        "optional": false
+      },
+      "1": {
+        "define": "PHYSICALLY_MUTED",
+        "name": "PhysicallyMuted",
+        "type": "boolean",
+        "server": true,
+        "writable": false,
+        "optional": true,
+        "default": "0",
+        "conformance": {
+          "optional": true
+        }
+      },
+      "2": {
+        "define": "VOLUME",
+        "name": "Volume",
+        "type": "int16u",
+        "server": true,
+        "min": 1,
+        "writable": false,
+        "optional": false
+      },
+      "3": {
+        "define": "MIN_DEVICE_VOLUME",
+        "name": "MinDeviceVolume",
+        "type": "int16u",
+        "server": true,
+        "min": 1,
+        "writable": false,
+        "optional": false
+      },
+      "4": {
+        "define": "MAX_DEVICE_VOLUME",
+        "name": "MaxDeviceVolume",
+        "type": "int16u",
+        "server": true,
+        "min": 1,
+        "writable": false,
+        "optional": false
+      },
+      "5": {
+        "define": "MAX_DEVICE_VOLUME_DB",
+        "name": "MaxDeviceVolumeDB",
+        "type": "int16u",
+        "server": true,
+        "writable": false,
+        "optional": true,
+        "conformance": {
+          "optional": {
+            "not": {
+              "feature": "DB"
+            }
+          }
+        }
+      },
+      "6": {
+        "define": "MAX_USER_VOLUME",
+        "name": "MaxUserVolume",
+        "type": "int16u",
+        "server": true,
+        "min": 1,
+        "writable": true,
+        "optional": true,
+        "conformance": {
+          "optional": true
+        }
+      },
+      "7": {
+        "define": "DEFAULT_STEP_SIZE",
+        "name": "DefaultStepSize",
+        "type": "int16u",
+        "server": true,
+        "min": 1,
+        "max": 65534,
+        "writable": true,
+        "optional": false
+      },
+      "8": {
+        "define": "SET_VOLUME_UNMUTE_POLICY",
+        "name": "SetVolumeUnmutePolicy",
+        "type": "UnmutePolicyEnum",
+        "server": true,
+        "max": 3,
+        "writable": true,
+        "optional": false
+      },
+      "9": {
+        "define": "INCREASE_VOLUME_UNMUTE_POLICY",
+        "name": "IncreaseVolumeUnmutePolicy",
+        "type": "UnmutePolicyEnum",
+        "server": true,
+        "max": 3,
+        "writable": true,
+        "optional": false
+      },
+      "10": {
+        "define": "INCREASE_VOLUME_UNMUTE_VOLUME",
+        "name": "IncreaseVolumeUnmuteVolume",
+        "type": "UnmuteVolumeEnum",
+        "server": true,
+        "max": 2,
+        "writable": true,
+        "optional": false
+      },
+      "11": {
+        "define": "DECREASE_VOLUME_UNMUTE_POLICY",
+        "name": "DecreaseVolumeUnmutePolicy",
+        "type": "UnmutePolicyEnum",
+        "server": true,
+        "max": 3,
+        "writable": true,
+        "optional": false
+      },
+      "12": {
+        "define": "START_UP_MUTED",
+        "name": "StartUpMuted",
+        "type": "boolean",
+        "server": true,
+        "writable": true,
+        "optional": true,
+        "default": "0",
+        "conformance": {
+          "optional": true
+        }
+      },
+      "13": {
+        "define": "START_UP_VOLUME",
+        "name": "StartUpVolume",
+        "type": "int16u",
+        "server": true,
+        "min": 1,
+        "max": 65534,
+        "writable": true,
+        "optional": true,
+        "conformance": {
+          "optional": true
+        }
+      },
+      "14": {
+        "define": "BASS",
+        "name": "Bass",
+        "type": "int16s",
+        "server": true,
+        "writable": true,
+        "optional": true,
+        "default": "0",
+        "conformance": {
+          "optional": {
+            "choice": "a",
+            "more": true,
+            "min": 1,
+            "term": {
+              "feature": "BEQ"
+            }
+          }
+        }
+      },
+      "15": {
+        "define": "MID",
+        "name": "Mid",
+        "type": "int16s",
+        "server": true,
+        "writable": true,
+        "optional": true,
+        "default": "0",
+        "conformance": {
+          "optional": {
+            "choice": "a",
+            "more": true,
+            "min": 1,
+            "term": {
+              "feature": "BEQ"
+            }
+          }
+        }
+      },
+      "16": {
+        "define": "TREBLE",
+        "name": "Treble",
+        "type": "int16s",
+        "server": true,
+        "writable": true,
+        "optional": true,
+        "default": "0",
+        "conformance": {
+          "optional": {
+            "choice": "a",
+            "more": true,
+            "min": 1,
+            "term": {
+              "feature": "BEQ"
+            }
+          }
+        }
+      },
+      "17": {
+        "define": "MIN_CORRECTION",
+        "name": "MinCorrection",
+        "type": "int16s",
+        "server": true,
+        "max": 0,
+        "writable": false,
+        "optional": true,
+        "conformance": {
+          "mandatory": {
+            "feature": "BEQ"
+          }
+        }
+      },
+      "18": {
+        "define": "MAX_CORRECTION",
+        "name": "MaxCorrection",
+        "type": "int16s",
+        "server": true,
+        "min": 0,
+        "writable": false,
+        "optional": true,
+        "conformance": {
+          "mandatory": {
+            "feature": "BEQ"
+          }
+        }
+      }
+    },
+    "commands": {
+      "Mute": {
+        "id": 0,
+        "args": []
+      },
+      "Unmute": {
+        "id": 1,
+        "args": []
+      },
+      "ToggleMuted": {
+        "id": 2,
+        "args": []
+      },
+      "SetVolume": {
+        "id": 3,
+        "args": [
+          {
+            "id": 0,
+            "name": "NewVolume",
+            "type": "int16u"
+          },
+          {
+            "id": 1,
+            "name": "UnmutePolicy",
+            "type": "enum8",
+            "max": 3,
+            "optional": true,
+            "enum_values": {
+              "unmute_or_change_volume": 0,
+              "unmute_or_do_not_change_volume": 1,
+              "do_not_unmute_and_change_volume": 2,
+              "do_not_unmute_and_do_not_change_volume": 3
+            }
+          }
+        ]
+      },
+      "IncreaseVolume": {
+        "id": 4,
+        "args": [
+          {
+            "id": 0,
+            "name": "StepSize",
+            "type": "int16u",
+            "min": 1,
+            "max": 65534,
+            "optional": true
+          },
+          {
+            "id": 1,
+            "name": "UnmutePolicy",
+            "type": "enum8",
+            "max": 3,
+            "optional": true,
+            "enum_values": {
+              "unmute_or_change_volume": 0,
+              "unmute_or_do_not_change_volume": 1,
+              "do_not_unmute_and_change_volume": 2,
+              "do_not_unmute_and_do_not_change_volume": 3
+            }
+          },
+          {
+            "id": 2,
+            "name": "UnmuteVolume",
+            "type": "enum8",
+            "max": 2,
+            "optional": true,
+            "enum_values": {
+              "min_device_volume": 0,
+              "volume": 1,
+              "volume_plus_step_size": 2
+            }
+          }
+        ]
+      },
+      "DecreaseVolume": {
+        "id": 5,
+        "args": [
+          {
+            "id": 0,
+            "name": "StepSize",
+            "type": "int16u",
+            "min": 1,
+            "max": 65534,
+            "optional": true
+          },
+          {
+            "id": 1,
+            "name": "UnmutePolicy",
+            "type": "enum8",
+            "max": 3,
+            "optional": true,
+            "enum_values": {
+              "unmute_or_change_volume": 0,
+              "unmute_or_do_not_change_volume": 1,
+              "do_not_unmute_and_change_volume": 2,
+              "do_not_unmute_and_do_not_change_volume": 3
+            }
+          }
+        ]
+      }
+    }
+  },
   "1360": {
     "name": "Zone Management",
     "revision": 1,
@@ -26742,7 +27518,10 @@
         "type": "array",
         "server": true,
         "writable": false,
-        "optional": false
+        "optional": false,
+        "conformance": {
+          "mandatory": true
+        }
       }
     },
     "commands": {
@@ -26877,7 +27656,10 @@
             "length": 16,
             "min_length": 1
           }
-        ]
+        ],
+        "conformance": {
+          "mandatory": true
+        }
       },
       "ProvideOffer": {
         "id": 2,
@@ -27021,7 +27803,10 @@
             "length": 16,
             "min_length": 1
           }
-        ]
+        ],
+        "conformance": {
+          "mandatory": true
+        }
       },
       "ProvideAnswer": {
         "id": 4,
@@ -27036,7 +27821,10 @@
             "name": "SDP",
             "type": "char_string"
           }
-        ]
+        ],
+        "conformance": {
+          "mandatory": true
+        }
       },
       "ProvideICECandidates": {
         "id": 5,
@@ -27073,7 +27861,10 @@
               }
             ]
           }
-        ]
+        ],
+        "conformance": {
+          "mandatory": true
+        }
       },
       "EndSession": {
         "id": 6,
@@ -27104,7 +27895,10 @@
               "unknown_reason": 12
             }
           }
-        ]
+        ],
+        "conformance": {
+          "mandatory": true
+        }
       }
     },
     "sdkconfig_option": "CONFIG_SUPPORT_WEB_RTC_TRANSPORT_PROVIDER_CLUSTER"
@@ -27119,7 +27913,10 @@
         "type": "array",
         "server": true,
         "writable": false,
-        "optional": false
+        "optional": false,
+        "conformance": {
+          "mandatory": true
+        }
       }
     },
     "commands": {
@@ -27182,7 +27979,10 @@
             "optional": true,
             "length": 16
           }
-        ]
+        ],
+        "conformance": {
+          "mandatory": true
+        }
       },
       "Answer": {
         "id": 1,
@@ -27197,7 +27997,10 @@
             "name": "SDP",
             "type": "char_string"
           }
-        ]
+        ],
+        "conformance": {
+          "mandatory": true
+        }
       },
       "ICECandidates": {
         "id": 2,
@@ -27234,7 +28037,10 @@
               }
             ]
           }
-        ]
+        ],
+        "conformance": {
+          "mandatory": true
+        }
       },
       "End": {
         "id": 3,
@@ -27265,7 +28071,10 @@
               "unknown_reason": 12
             }
           }
-        ]
+        ],
+        "conformance": {
+          "mandatory": true
+        }
       }
     },
     "sdkconfig_option": "CONFIG_SUPPORT_WEB_RTC_TRANSPORT_REQUESTOR_CLUSTER"
@@ -28847,6 +29656,20 @@
         "max": 65534,
         "writable": false,
         "optional": false
+      }
+    }
+  },
+  "4294048801": {
+    "name": "Test Hidden Manufacturer Specific",
+    "revision": null,
+    "attributes": {
+      "0": {
+        "define": "TEST_ATTRIBUTE",
+        "type": "boolean",
+        "server": true,
+        "writable": false,
+        "optional": false,
+        "default": "true"
       }
     }
   }

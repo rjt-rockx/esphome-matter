@@ -97,9 +97,9 @@ jobs:
       fail-fast: false
       matrix:
         esphome-version:
-          - 2026.6.0
-          - 2026.7.4
+          - 2026.9.0
           - 2026.10.2
+          - 2026.12.2
           - dev
 
     steps:
@@ -152,9 +152,9 @@ jobs:
       fail-fast: false
       matrix:
         esphome-version:
-          - 2026.6.0
-          - 2026.7.4
+          - 2026.9.0
           - 2026.10.2
+          - 2026.12.2
           - dev
 
     steps:
@@ -252,7 +252,7 @@ jobs:
       - name: Install ESPHome
         run: |
           python -m venv .venv
-          .venv/bin/python -m pip install "esphome==2026.7.4" pytest
+          .venv/bin/python -m pip install "esphome==2026.12.2" pytest
 
       - name: Read esp-matter version
         id: esp-matter
@@ -268,8 +268,7 @@ jobs:
       - name: Resolve esp-matter source
         if: steps.esp-matter-cache.outputs.cache-hit != 'true'
         run: |
-          # ESPHome 2026.7.4 needs the PlatformIO toolchain (see tests/validate.sh).
-          path=$(python .github/scripts/ci_prepare.py tests/configs/esp32-wifi.yaml --toolchain platformio)
+          path=$(python .github/scripts/ci_prepare.py tests/configs/esp32-wifi.yaml --toolchain esp-idf)
           .venv/bin/esphome compile "$path"
           mkdir -p .cache
           cp -a tests/configs/.esphome/build/matter-ci-wifi/managed_components/davidvtwout__esp_matter .cache/esp-matter

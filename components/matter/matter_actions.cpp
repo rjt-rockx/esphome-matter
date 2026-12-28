@@ -128,16 +128,15 @@ void send_client_command_on_matter_thread(intptr_t context) {
       reinterpret_cast<ClientCommandRequest *>(context));
   pending_client_commands.fetch_sub(1);
 
-  auto *cluster_ptr =
-      esp_matter::cluster::get(request->endpoint_id, request->cluster);
-  if (cluster_ptr == nullptr ||
-      esp_matter::command::get(cluster_ptr, request->command,
-                               esp_matter::COMMAND_FLAG_ACCEPTED) == nullptr) {
-    ESP_LOGW(
-        TAG,
-        "Cannot send unavailable command: endpoint=%u cluster=%lu command=%lu",
-        request->endpoint_id, static_cast<unsigned long>(request->cluster),
-        static_cast<unsigned long>(request->command));
+  // Only the cluster is checked: the command is sent to the bound nodes, so
+  // the local client cluster does not list it as an accepted command.
+  if (esp_matter::cluster::get(request->endpoint_id, request->cluster) ==
+      nullptr) {
+    ESP_LOGW(TAG,
+             "Cannot send command of unavailable cluster: endpoint=%u "
+             "cluster=%lu command=%lu",
+             request->endpoint_id, static_cast<unsigned long>(request->cluster),
+             static_cast<unsigned long>(request->command));
     return;
   }
 

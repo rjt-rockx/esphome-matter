@@ -482,7 +482,7 @@ def test_add_extended_color_light_matches_sdk():
     start = sdk.index("esp_err_t add(endpoint_t *endpoint", namespace)
     start = sdk.index("{", start)
     sdk_body = sdk[start : sdk.index("return ESP_OK;", start)]
-    ours = (COMPONENTS / "matter" / "matter_lights.cpp").read_text()
+    ours = (COMPONENTS / "matter" / "entities" / "lights.cpp").read_text()
     start = ours.index("esp_err_t add_extended_color_light(")
     start = ours.index("{", start)
     our_body = ours[start : ours.index("return ESP_OK;", start)]

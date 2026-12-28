@@ -15,7 +15,7 @@
 
 // Light state machine on the binding framework. Free of ESPHome entity and CHIP
 // cluster headers so it can be host-tested (tests/cpp/test_light_binding.cpp);
-// matter_lights.cpp supplies the entity hooks, the command decoding and the
+// entities/lights.cpp supplies the entity hooks, the command decoding and the
 // CHIP cluster calls.
 namespace esphome::matter {
 

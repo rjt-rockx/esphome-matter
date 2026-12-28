@@ -3,9 +3,9 @@
 
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
-#include "matter_component.h"
-#include "matter_conversions.h"
-#include "matter_lights.h"
+#include "../matter_component.h"
+#include "../matter_conversions.h"
+#include "lights.h"
 
 #include <algorithm>
 #include <app-common/zap-generated/cluster-objects.h>

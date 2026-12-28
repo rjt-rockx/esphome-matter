@@ -3,7 +3,7 @@
 #if defined(USE_MATTER) && defined(USE_TEXT_SENSOR)
 #include "esphome/core/log.h"
 
-#include "matter_text_sensors.h"
+#include "entities/text_sensors.h"
 
 #include <string>
 

@@ -60,7 +60,7 @@ Matter can describe a color in several ways and the active one is stored in the 
 | Hue and saturation | `CurrentHue`, `CurrentSaturation` | RGB |
 | Enhanced hue and saturation | `EnhancedCurrentHue`, `CurrentSaturation` | RGB |
 
-XY and color temperature are always available on an `extended_color_light`. Hue/saturation, enhanced hue and color loop are optional features of the ColorControl cluster. Many controllers (including Home Assistant) use XY, but some only use hue and saturation. Enable them with the `with_features` option. The feature can be written as the key (`enhanced_hue`), the CamelCase name (`EnhancedHue`) or the name from the specification (`Enhanced Hue`, `Color Loop`, `Hue And Saturation`). Case, spaces and underscores don't matter:
+XY and color temperature are always available on an `extended_color_light`. Hue/saturation, enhanced hue and color loop are optional features of the ColorControl cluster. Many controllers (including Home Assistant) use XY, but some only use hue and saturation: Apple Home only shows a color picker for a light that has the hue/saturation feature. Enable them with the `with_features` option. The feature can be written as the key (`enhanced_hue`), the CamelCase name (`EnhancedHue`) or the name from the specification (`Enhanced Hue`, `Color Loop`, `Hue And Saturation`). Case, spaces and underscores don't matter:
 
 ```yaml
 matter:

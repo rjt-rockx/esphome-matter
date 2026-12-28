@@ -124,10 +124,10 @@ callbacks, so code on the CHIP task can use CHIP APIs without locking again.
 - Matter OTA (`matter_ota.cpp`): the OTA state event handler runs on the CHIP
   task and defers to the main loop; the requestor driver is configured and the
   handler registered in a `run_on_matter_thread` work item from `setup()`.
-- `publish_fabric_sensors_` (`matter_text_sensors.cpp`): callable from any
+- `publish_fabric_sensors_` (`entities/text_sensors.cpp`): callable from any
   thread. It copies the sensor slots, reads the fabric table on the CHIP task and
   publishes on the main loop with `defer`. No lock on the main loop.
-- `ensure_concentration_cluster` (`matter_sensors.cpp`) still takes
+- `ensure_concentration_cluster` (`entities/sensors.cpp`) still takes
   `ScopedChipStackLock(portMAX_DELAY)` from `initialize()` on this branch. The
   w3-migrate-1 branch moves it onto the CHIP task (`run_on_matter_thread`); that
   change also removes the file from the allowed list in `test_threads_diag.py`.

@@ -6,7 +6,7 @@
 #endif // USE_OPENTHREAD
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
-#include "matter_network.h"
+#include "../matter_network.h"
 
 #include <inet/IPAddress.h>
 #include <lib/dnssd/platform/Dnssd.h>
