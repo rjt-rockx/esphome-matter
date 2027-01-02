@@ -20,6 +20,12 @@ def oscillates(values: list) -> bool:
     )
 
 
+def test_brightness_at_first_start(node, api):
+    """A light that was never used must not turn on at the lowest level. Runs before the light is changed."""
+    assert api.state("test_light").brightness == 1
+    assert node.read(LIGHT, "LevelControl", "CurrentLevel") == 254
+
+
 @pytest.fixture
 def switch_off(node, api):
     api.action("set_refuse", refuse=False)
