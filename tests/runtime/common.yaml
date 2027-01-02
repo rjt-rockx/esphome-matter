@@ -1,0 +1,333 @@
+# Firmware for the runtime tests, see docs/dev/runtime-tests.md. This file is what every target shares, and each target
+# adds its board and network: see firmware.yaml (QEMU).
+esphome:
+  name: matter-runtime
+  on_boot:
+    # Before Matter starts, so the lock already has a state by then.
+    - priority: 600
+      then:
+        - lock.template.publish:
+            id: test_lock
+            state: UNLOCKED
+    # The first state of a template binary sensor doesn't call callbacks.
+    - priority: -100
+      then:
+        - binary_sensor.template.publish:
+            id: test_button
+            state: false
+
+external_components:
+  - source: ../../components
+
+logger:
+  hardware_uart: UART0
+
+api:
+  reboot_timeout: 0s
+  actions:
+    - action: set_temp
+      variables:
+        value: float
+      then:
+        - sensor.template.publish:
+            id: test_temperature
+            state: !lambda "return value;"
+    - action: set_room_temperature
+      variables:
+        value: float
+      then:
+        - sensor.template.publish:
+            id: room_temperature
+            state: !lambda "return value;"
+    - action: set_refuse
+      variables:
+        refuse: bool
+      then:
+        - globals.set:
+            id: refuse_on
+            value: !lambda "return refuse;"
+    - action: set_lock_refuse
+      variables:
+        refuse: bool
+      then:
+        - globals.set:
+            id: refuse_lock
+            value: !lambda "return refuse;"
+    - action: jam_lock
+      then:
+        - lock.template.publish:
+            id: test_lock
+            state: JAMMED
+    - action: start_locking
+      then:
+        - lock.template.publish:
+            id: test_lock
+            state: LOCKING
+
+    - action: set_cover_refuse
+      variables:
+        refuse: bool
+      then:
+        - globals.set:
+            id: cover_refuse
+            value: !lambda "return refuse;"
+
+    - action: press_button
+      variables:
+        count: int
+        hold_ms: int
+        gap_ms: int
+      then:
+        - repeat:
+            count: !lambda "return count;"
+            then:
+              - binary_sensor.template.publish:
+                  id: test_button
+                  state: true
+              - delay: !lambda "return hold_ms;"
+              - binary_sensor.template.publish:
+                  id: test_button
+                  state: false
+              - delay: !lambda "return gap_ms;"
+
+network:
+  enable_ipv6: true
+
+matter:
+  pairing_code: 3497-011-2332
+  endpoints:
+    1:
+      dimmable_light:
+        light_id: test_light
+    2:
+      on_off_plug_in_unit: test_switch
+    3:
+      temperature_sensor: test_temperature
+    4:
+      window_covering: test_cover
+    5:
+      door_lock: test_lock
+    6:
+      fan: test_fan
+    7:
+      thermostat: test_thermostat
+    8:
+      generic_switch: test_button
+    9:
+      on_off_plug_in_unit: test_boot_switch
+
+binary_sensor:
+  - platform: template
+    id: test_button
+    name: Test Button
+
+globals:
+  - id: refuse_on
+    type: bool
+    initial_value: "false"
+  - id: refuse_lock
+    type: bool
+    initial_value: "false"
+  - id: cover_refuse
+    type: bool
+    initial_value: "false"
+  - id: cover_destination
+    type: float
+    initial_value: "1.0"
+
+output:
+  - platform: template
+    id: test_output
+    type: float
+    write_action:
+      - lambda: ""
+
+light:
+  - platform: monochromatic
+    id: test_light
+    name: Test Light
+    output: test_output
+    default_transition_length: 0s
+    gamma_correct: 1.0
+    restore_mode: ALWAYS_OFF
+
+# Logs every call, and turns itself off again while refuse_on is set.
+fan:
+  - platform: template
+    id: test_fan
+    name: Test Fan
+    speed_count: 3
+    has_direction: true
+    has_oscillating: true
+    restore_mode: ALWAYS_OFF
+    on_state:
+      - logger.log:
+          format: "fan published state=%d speed=%d"
+          args: ["id(test_fan).state", "id(test_fan).speed"]
+    on_turn_on:
+      - if:
+          condition:
+            lambda: "return id(refuse_on);"
+          then:
+            - logger.log: "fan refused"
+            - fan.turn_off: test_fan
+
+# Not optimistic, so it only changes state when the action publishes one.
+switch:
+  - platform: template
+    id: test_switch
+    name: Test Switch
+    optimistic: false
+    restore_mode: ALWAYS_OFF
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !id(refuse_on);"
+          then:
+            - switch.template.publish:
+                id: test_switch
+                state: true
+          else:
+            - logger.log: "turn_on refused"
+    turn_off_action:
+      - switch.template.publish:
+          id: test_switch
+          state: false
+
+  - platform: template
+    id: test_boot_switch
+    name: Test Boot Switch
+    optimistic: true
+    restore_mode: ALWAYS_ON
+
+# Not optimistic either.
+lock:
+  - platform: template
+    id: test_lock
+    name: Test Lock
+    lock_action:
+      - if:
+          condition:
+            lambda: "return !id(refuse_lock);"
+          then:
+            - logger.log: "lock_action run"
+            - lock.template.publish:
+                id: test_lock
+                state: LOCKED
+          else:
+            - logger.log: "lock refused"
+    unlock_action:
+      - logger.log: "unlock_action run"
+      - lock.template.publish:
+          id: test_lock
+          state: UNLOCKED
+
+sensor:
+  - platform: template
+    id: test_temperature
+    name: Test Temperature
+  - platform: template
+    id: room_temperature
+
+# A cover that takes 5 s from end to end. It moves to cover_destination in steps.
+cover:
+  - platform: template
+    id: test_cover
+    name: Test Cover
+    has_position: true
+    restore_mode: NO_RESTORE
+    open_action:
+      - script.execute:
+          id: cover_command
+          destination: 1.0
+    close_action:
+      - script.execute:
+          id: cover_command
+          destination: 0.0
+    position_action:
+      - script.execute:
+          id: cover_command
+          destination: !lambda "return pos;"
+    stop_action:
+      - script.stop: move_cover
+      - cover.template.publish:
+          id: test_cover
+          current_operation: IDLE
+    tilt_action:
+      - if:
+          condition:
+            lambda: "return !id(cover_refuse);"
+          then:
+            - cover.template.publish:
+                id: test_cover
+                tilt: !lambda "return tilt;"
+
+script:
+  - id: cover_command
+    parameters:
+      destination: float
+    then:
+      - if:
+          condition:
+            lambda: "return !id(cover_refuse);"
+          then:
+            - logger.log:
+                format: "cover moves to %.2f"
+                args: [destination]
+            - globals.set:
+                id: cover_destination
+                value: !lambda "return destination;"
+            - script.execute: move_cover
+          else:
+            - logger.log: "cover command refused"
+  - id: move_cover
+    mode: restart
+    then:
+      - while:
+          condition:
+            lambda: "return std::abs(id(test_cover).position - id(cover_destination)) > 0.01f;"
+          then:
+            - lambda: |-
+                bool opening = id(cover_destination) > id(test_cover).position;
+                id(test_cover).current_operation =
+                    opening ? cover::COVER_OPERATION_OPENING : cover::COVER_OPERATION_CLOSING;
+                id(test_cover).publish_state();
+            - delay: 500ms
+            - lambda: |-
+                float left = id(cover_destination) - id(test_cover).position;
+                id(test_cover).position += clamp(left, -0.1f, 0.1f);
+                id(test_cover).publish_state();
+      - cover.template.publish:
+          id: test_cover
+          position: !lambda "return id(cover_destination);"
+          current_operation: IDLE
+
+climate:
+  - platform: thermostat
+    id: test_thermostat
+    name: Test Thermostat
+    sensor: room_temperature
+    on_boot_restore_from: memory
+    default_preset: home
+    preset:
+      - name: home
+        default_target_temperature_low: 19 °C
+        default_target_temperature_high: 25 °C
+        mode: "off"
+    visual:
+      min_temperature: 10 °C
+      max_temperature: 30 °C
+    min_heating_off_time: 0s
+    min_heating_run_time: 0s
+    min_cooling_off_time: 0s
+    min_cooling_run_time: 0s
+    min_idle_time: 0s
+    idle_action:
+      - lambda: ""
+    heat_action:
+      - lambda: ""
+    cool_action:
+      - lambda: ""
+    auto_mode:
+      - lambda: ""
+    heat_cool_mode: true

@@ -55,8 +55,10 @@ fetch_qemu() {
 
 build() {
   mkdir -p "$WORK"
-  # Stage a copy: absolute external_components path, native ESP-IDF toolchain.
-  sed -E "s#source: \.\./\.\./components#source: $REPO/components#" "$YAML" > "$WORK/$STAGED.yaml"
+  # Stage a copy, with the files it may include: absolute external_components path, native ESP-IDF toolchain.
+  cp "$(dirname "$YAML")"/*.yaml "$WORK/" 2>/dev/null || true
+  cp "$YAML" "$WORK/$STAGED.yaml"
+  sed -i -E "s#source: \.\./\.\./components#source: $REPO/components#" "$WORK"/*.yaml
   grep -q '^  toolchain:' "$WORK/$STAGED.yaml" || \
     sed -i -E 's/^  framework:/  toolchain: esp-idf\n  framework:/' "$WORK/$STAGED.yaml"
   (cd "$WORK" && CMAKE_BUILD_PARALLEL_LEVEL=${CMAKE_BUILD_PARALLEL_LEVEL:-3} "$ESPHOME" compile "$STAGED.yaml")

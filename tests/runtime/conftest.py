@@ -62,10 +62,11 @@ def _env() -> dict[str, str]:
 
 
 def content_hash(yaml: Path) -> str:
-    """Hash of everything that ends up in the firmware: the YAML, components/ and the build script."""
+    """Hash of everything that ends up in the firmware: the YAMLs next to it, components/ and the build script."""
     h = hashlib.sha256()
     h.update(yaml.read_bytes())
-    h.update(RUN_SH.read_bytes())
+    for p in [*sorted(yaml.parent.glob("*.yaml")), RUN_SH]:
+        h.update(p.read_bytes())
     h.update(os.environ.get("RUNTIME_CACHE_SALT", "").encode())
     for p in sorted((REPO / "components").rglob("*")):
         if p.is_file() and "__pycache__" not in p.parts:
