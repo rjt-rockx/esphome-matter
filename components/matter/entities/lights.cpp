@@ -108,6 +108,11 @@ void MatterLightMapping::initialize() {
     global_matter_component->register_attribute_callback(
         this->endpoint_id(), LevelControl::Id, LevelControl::Attributes::CurrentLevel::Id,
         [this](const esp_matter_attr_val_t &value) {
+          if (value.is_null()) {
+            // Matter doesn't know the level before the first change, but the light does.
+            global_matter_component->defer_to_main_loop([this]() { this->push_state_to_matter(); });
+            return;
+          }
           uint8_t level = value.val.u8;
           global_matter_component->defer_to_main_loop([this, level]() { this->apply_level_(level); });
         });

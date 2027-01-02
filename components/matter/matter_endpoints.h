@@ -18,6 +18,24 @@ struct MatterEndpointRegistration {
   MatterEndpointBuildFn build_fn;
 };
 
+// esp-matter defaults to turning lights and plugs off after a restart, at the
+// lowest level and a fixed color temperature. Null keeps the previous state.
+template<typename ConfigT> void keep_state_after_restart(ConfigT &config) {
+  // The config of a device type contains those of its features.
+  if constexpr (requires { config.on_off_lighting; })
+    keep_state_after_restart(config.on_off_lighting);
+  if constexpr (requires { config.level_control_lighting; })
+    keep_state_after_restart(config.level_control_lighting);
+  if constexpr (requires { config.color_control_color_temperature; })
+    keep_state_after_restart(config.color_control_color_temperature);
+  if constexpr (requires { config.start_up_on_off; })
+    config.start_up_on_off = nullable<uint8_t>();
+  if constexpr (requires { config.start_up_current_level; })
+    config.start_up_current_level = nullable<uint8_t>();
+  if constexpr (requires { config.start_up_color_temperature_mireds; })
+    config.start_up_color_temperature_mireds = nullable<uint16_t>();
+}
+
 using MatterFeatureAddFn = esp_err_t (*)(esp_matter::cluster_t *);
 
 inline esp_err_t add_feature(esp_matter::cluster_t *cluster, MatterFeatureAddFn add_fn) { return add_fn(cluster); }
@@ -25,6 +43,7 @@ inline esp_err_t add_feature(esp_matter::cluster_t *cluster, MatterFeatureAddFn 
 template<typename ConfigT>
 esp_err_t add_feature(esp_matter::cluster_t *cluster, esp_err_t (*add_fn)(esp_matter::cluster_t *, ConfigT *)) {
   ConfigT config{};
+  keep_state_after_restart(config);
   return add_fn(cluster, &config);
 }
 

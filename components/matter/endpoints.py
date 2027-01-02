@@ -493,6 +493,7 @@ class Endpoint:
         return [
             "{",
             f"{feature_ns}::config_t feature_config{{}};",
+            "esphome::matter::keep_state_after_restart(feature_config);",
             *attribute_lines,
             f"if ({feature_ns}::add({cluster_var}, &feature_config) != ESP_OK)",
             "  return false;",
@@ -502,7 +503,8 @@ class Endpoint:
     def _make_device_type_lines(self, device_type: DeviceType, index: int):
         config_var = f"device_config_{index}"
         lines = [
-            f"esp_matter::endpoint::{device_type.namespace}::config_t {config_var}{{}};"
+            f"esp_matter::endpoint::{device_type.namespace}::config_t {config_var}{{}};",
+            f"esphome::matter::keep_state_after_restart({config_var});",
         ]
 
         if device_type.name in ("color_temperature_light", "extended_color_light"):
