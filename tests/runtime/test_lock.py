@@ -45,7 +45,7 @@ def test_lock_from_matter(node, api, device, unlocked):
     assert api.wait_state("test_lock", lambda s: s.state == API_LOCKED, REPORT)
     assert node.wait_report(LOCK, "DoorLock", "LockState", LOCKED, mark, REPORT)
     event = node.wait_event(LOCK, "DoorLock", "LockOperation", mark, REPORT)
-    assert event and event["data"]["lockOperationType"] == 0  # Lock
+    assert event and event[0]["data"]["lockOperationType"] == 0  # Lock
     time.sleep(QUIET)
     assert not oscillates(node.reports(LOCK, "DoorLock", "LockState", since=mark))
     # The command isn't echoed back to the lock.
