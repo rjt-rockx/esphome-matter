@@ -1,4 +1,4 @@
-"""Runtime test fixtures: the real firmware under QEMU, a matter.js controller and an ESPHome API client.
+"""Runtime test fixtures: the real firmware in an emulator, a matter.js controller and an ESPHome API client.
 
     qemu_device(yaml)   build (content-hash cached), boot, wait for "Server ready!", tee the UART log
     matter              harness `serve` process: commission, read/write/invoke, subscription reports
@@ -7,13 +7,15 @@
 
 See docs/dev/runtime-tests.md. Environment variables:
 
-    RUNTIME_YAML         firmware used by the `device` fixture   (default tests/runtime/firmware.yaml)
+    RUNTIME_TARGET       "qemu": ESP32 on Ethernet in QEMU (default), "esp32c6": ESP32-C6 on Wi-Fi in esp-emu
+    RUNTIME_YAML         firmware used by the `device` fixture   (default the target's YAML in tests/runtime)
     RUNTIME_IMAGE        use this prebuilt merged flash image instead of building
     RUNTIME_CACHE        image cache directory                   (default ~/.cache/esphome-matter-runtime)
     RUNTIME_BUILD_DIR    run.sh BUILD_DIR                        (default ~/build-qemu)
-    RUNTIME_WORK_NAME    run.sh WORK_NAME, shared incremental build dir (default "runtime")
-    RUNTIME_ARTIFACTS    UART log, harness log, subscription log (default <repo>/test-artifacts/runtime)
+    RUNTIME_WORK_NAME    run.sh WORK_NAME, shared incremental build dir (default "runtime", "runtime-esp32c6")
+    RUNTIME_ARTIFACTS    UART log, harness log, subscription log (default <repo>/test-artifacts/runtime[-esp32c6])
     QEMU_DIR             unpacked Espressif QEMU (run.sh default ~/tools/qemu/x/qemu)
+    ESP_EMU_DIR          where esp-emu is unpacked (run.sh default ~/tools/esp-emu)
     BOOT_TIMEOUT         seconds to wait for "Server ready!"      (default 300)
 """
 
@@ -40,16 +42,21 @@ from typing import Any
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-RUN_SH = REPO / "tools" / "qemu" / "run.sh"
+TARGET = os.environ.get("RUNTIME_TARGET", "qemu")
+EMULATOR, YAML_NAME, SUFFIX = {
+    "qemu": ("qemu", "firmware.yaml", ""),
+    "esp32c6": ("esp-emu", "firmware-esp32c6.yaml", "-esp32c6"),
+}[TARGET]
+RUN_SH = REPO / "tools" / EMULATOR / "run.sh"
 HARNESS_CLI = REPO / "tools" / "harness" / "src" / "cli.mjs"
-DEFAULT_YAML = REPO / "tests" / "runtime" / "firmware.yaml"
+DEFAULT_YAML = REPO / "tests" / "runtime" / YAML_NAME
 MANUAL_CODE = "34970112332"  # passcode 20202021, discriminator 3840 (fixed in the YAML)
 MATTER_PORT = int(os.environ.get("MATTER_PORT", "5540"))
 API_PORT = int(os.environ.get("API_PORT", "6053"))
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 ARTIFACTS = Path(
-    os.environ.get("RUNTIME_ARTIFACTS", REPO / "test-artifacts" / "runtime")
+    os.environ.get("RUNTIME_ARTIFACTS", REPO / "test-artifacts" / f"runtime{SUFFIX}")
 )
 
 
@@ -62,10 +69,14 @@ def _env() -> dict[str, str]:
 
 
 def content_hash(yaml: Path) -> str:
-    """Hash of everything that ends up in the firmware: the YAML, components/ and the build script."""
+    """Hash of everything that ends up in the firmware: the YAMLs next to it, components/ and the build scripts."""
     h = hashlib.sha256()
     h.update(yaml.read_bytes())
-    h.update(RUN_SH.read_bytes())
+    for p in [
+        *sorted(yaml.parent.glob("*.yaml")),
+        *sorted(REPO.glob("tools/*/run.sh")),
+    ]:
+        h.update(p.read_bytes())
     h.update(os.environ.get("RUNTIME_CACHE_SALT", "").encode())
     for p in sorted((REPO / "components").rglob("*")):
         if p.is_file() and "__pycache__" not in p.parts:
@@ -90,7 +101,7 @@ def ensure_image(yaml: Path) -> Path:
         return cached
     env = _env()
     build_dir = os.environ.get("RUNTIME_BUILD_DIR", str(Path.home() / "build-qemu"))
-    work_name = os.environ.get("RUNTIME_WORK_NAME", "runtime")
+    work_name = os.environ.get("RUNTIME_WORK_NAME", f"runtime{SUFFIX}")
     env.update(BUILD_DIR=build_dir, WORK_NAME=work_name)
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     with open(ARTIFACTS / "build.log", "w") as log:
@@ -158,7 +169,7 @@ class QemuDevice:
                 return
             if self.proc.poll() is not None:
                 pytest.fail(
-                    f"QEMU exited with {self.proc.returncode} before 'Server ready!':\n{self.log_text()[-3000:]}",
+                    f"{EMULATOR} exited with {self.proc.returncode} before 'Server ready!':\n{self.log_text()[-3000:]}",
                     pytrace=False,
                 )
             time.sleep(1)
@@ -607,7 +618,13 @@ class Api:
         self._call(self._cli.cover_command, self.entities[object_id].key, **kw)
 
     def action(self, name: str, **data: Any) -> None:
-        self._run(self._cli.execute_service(self.services[name], data), 60)
+        async def run() -> None:
+            await self._cli.execute_service(self.services[name], data)
+            # An action isn't acknowledged. The device handles messages in order, so once it answers this one it has
+            # run the action, and a Matter command sent afterwards can't overtake it.
+            await self._cli.device_info()
+
+        self._run(run(), 60)
 
     def action_burst(self, name: str, calls: list[dict]) -> float:
         """Fire all `calls` of an API action concurrently; returns the elapsed seconds."""

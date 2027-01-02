@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-COVER = 4  # endpoint of firmware.yaml
+COVER = 4  # endpoint of common.yaml
 CLUSTER = "WindowCovering"
 CURRENT = "CurrentPositionLiftPercent100ths"
 TARGET = "TargetPositionLiftPercent100ths"

@@ -2,7 +2,7 @@
 
 import time
 
-LIGHT, SWITCH, BOOT_SWITCH = 1, 2, 9  # endpoints of firmware.yaml
+LIGHT, SWITCH, BOOT_SWITCH = 1, 2, 9  # endpoints of common.yaml
 
 PERSIST = 10  # Seconds after which Matter has certainly stored a level.
 

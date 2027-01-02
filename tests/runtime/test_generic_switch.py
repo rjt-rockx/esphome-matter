@@ -2,7 +2,7 @@
 
 import time
 
-BUTTON = 8  # endpoint of firmware.yaml
+BUTTON = 8  # endpoint of common.yaml
 
 SHORT = {"hold_ms": 100, "gap_ms": 100}
 LONG = {"hold_ms": 1500, "gap_ms": 100}

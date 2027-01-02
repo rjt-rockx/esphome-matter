@@ -5,7 +5,7 @@ import time
 from conftest import MatterError
 import pytest
 
-THERMOSTAT = 7  # endpoint of firmware.yaml
+THERMOSTAT = 7  # endpoint of common.yaml
 
 REPORT = 6  # Seconds until a change has to be visible on the other side.
 QUIET = 3  # Seconds to wait for reports that shouldn't come.

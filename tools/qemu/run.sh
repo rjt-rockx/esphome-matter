@@ -20,11 +20,13 @@
 #   FLASH_IMAGE  image `cmd` boots             (default: $BUILD_DIR/<name>/flash.run.bin)
 #   QEMU_NIC     replaces the QEMU network     (default: user network with the two ports above)
 #   FLASH_KEEP=1 keep the existing flash image (NVS/fabrics persist) on `run`
+#
+# tools/esp-emu/run.sh sources this script to boot other targets in esp-emu instead.
 set -euo pipefail
 
 MODE=${1:-run}
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-YAML=${2:-$REPO/tests/runtime/firmware.yaml}
+YAML=${2:-${DEFAULT_YAML:-$REPO/tests/runtime/firmware.yaml}}
 NAME=${WORK_NAME:-$(basename "$YAML" .yaml)}
 STAGED=$(basename "$YAML" .yaml)
 ESPHOME=${ESPHOME:-esphome}
@@ -56,21 +58,23 @@ fetch_qemu() {
 
 build() {
   mkdir -p "$WORK"
-  # Stage a copy: absolute external_components path, native ESP-IDF toolchain.
-  sed -E "s#source: \.\./\.\./components#source: $REPO/components#" "$YAML" > "$WORK/$STAGED.yaml"
+  # Stage a copy, with the files it may include: absolute external_components path, native ESP-IDF toolchain.
+  cp "$(dirname "$YAML")"/*.yaml "$WORK/" 2>/dev/null || true
+  cp "$YAML" "$WORK/$STAGED.yaml"
+  sed -i -E "s#source: \.\./\.\./components#source: $REPO/components#" "$WORK"/*.yaml
   grep -q '^  toolchain:' "$WORK/$STAGED.yaml" || \
     sed -i -E 's/^  framework:/  toolchain: esp-idf\n  framework:/' "$WORK/$STAGED.yaml"
   (cd "$WORK" && CMAKE_BUILD_PARALLEL_LEVEL=${CMAKE_BUILD_PARALLEL_LEVEL:-3} "$ESPHOME" compile "$STAGED.yaml")
   local b
   b=$(echo "$WORK"/.esphome/build/*/build)
   # Offsets come from the IDF-generated flasher_args.json, so partition layout changes are picked up.
-  python3 - "$b" "$IMAGE" <<'EOF'
+  python3 - "$b" "$IMAGE" "${EMU_CHIP:-esp32}" "${EMU_FLASH_FREQ:-40m}" <<'EOF'
 import json, subprocess, sys, os
-b, out = sys.argv[1:3]
+b, out, chip, freq = sys.argv[1:5]
 args = json.load(open(os.path.join(b, "flasher_args.json")))
 files = [(off, os.path.join(b, f)) for off, f in args["flash_files"].items()]
-cmd = ["esptool.py", "--chip", "esp32", "merge_bin", "--fill-flash-size", "4MB",
-       "-o", out, "--flash_mode", "dio", "--flash_freq", "40m", "--flash_size", "4MB"]
+cmd = ["esptool.py", "--chip", chip, "merge_bin", "--fill-flash-size", "4MB",
+       "-o", out, "--flash_mode", "dio", "--flash_freq", freq, "--flash_size", "4MB"]
 for off, f in sorted(files, key=lambda x: int(x[0], 16)):
     cmd += [off, f]
 subprocess.check_call(cmd)
@@ -90,9 +94,9 @@ qemu_cmd() {
 case "$MODE" in
   build) build ;;
   run|test)
-    fetch_qemu
+    "${FETCH:-fetch_qemu}"
     [ -f "$IMAGE" ] || build
-    qemu_cmd
+    "${EMU_CMD:-qemu_cmd}"
     # QEMU modifies the image in place (NVS, fabrics): boot a copy so flash.bin stays pristine.
     [ "${FLASH_KEEP:-0}" = 1 ] && [ -f "$WORK/flash.run.bin" ] || cp "$IMAGE" "$WORK/flash.run.bin"
     QEMU_CMD=("${QEMU_CMD[@]/$IMAGE/$WORK/flash.run.bin}")
@@ -110,9 +114,9 @@ case "$MODE" in
     done
     echo "Timeout waiting for 'Server ready!'"; tail -40 "$LOG"; exit 1 ;;
   cmd)
-    fetch_qemu
+    "${FETCH:-fetch_qemu}"
     IMAGE=${FLASH_IMAGE:-$WORK/flash.run.bin}
-    qemu_cmd
+    "${EMU_CMD:-qemu_cmd}"
     printf '%q ' "${QEMU_CMD[@]}"; echo ;;
   *) echo "usage: $0 build|run|test|cmd [yaml]" >&2; exit 2 ;;
 esac

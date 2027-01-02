@@ -1,0 +1,15 @@
+# ESP32-C6 on Wi-Fi, for esp-emu. The rest of the firmware is in common.yaml.
+packages:
+  common: !include common.yaml
+
+esp32:
+  toolchain: esp-idf
+  variant: ESP32C6
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+# The access point that esp-emu emulates by default.
+wifi:
+  ssid: myssid
+  password: mypassword

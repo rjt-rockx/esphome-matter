@@ -6,7 +6,7 @@ from conftest import MatterError
 import pytest
 from test_entities import QUIET, REPORT, oscillates
 
-LOCK = 5  # Endpoint of firmware.yaml
+LOCK = 5  # Endpoint of common.yaml
 
 # LockState of the Door Lock cluster
 NOT_FULLY_LOCKED, LOCKED, UNLOCKED = 0, 1, 2

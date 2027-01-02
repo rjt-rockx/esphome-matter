@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-LIGHT = 1  # Endpoint of firmware.yaml
+LIGHT = 1  # Endpoint of common.yaml
 
 REPORT = (
     6  # Seconds until a change has to be visible on the other side. Emulation is slow.
