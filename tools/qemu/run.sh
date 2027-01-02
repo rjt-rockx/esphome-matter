@@ -18,6 +18,7 @@
 #   BOOT_TIMEOUT seconds to wait in `test`     (default: 240)
 #   WORK_NAME    build subdirectory name       (default: basename of the YAML; share one to rebuild incrementally)
 #   FLASH_IMAGE  image `cmd` boots             (default: $BUILD_DIR/<name>/flash.run.bin)
+#   QEMU_NIC     replaces the QEMU network     (default: user network with the two ports above)
 #   FLASH_KEEP=1 keep the existing flash image (NVS/fabrics persist) on `run`
 set -euo pipefail
 
@@ -82,7 +83,7 @@ qemu_cmd() {
   # 10.0.2.15 (slirp DHCP). Only IPv4 is forwarded; the host needs no IPv6.
   QEMU_CMD=("$QEMU_DIR/bin/qemu-system-xtensa" -M esp32 -m 4M -nographic
     -drive "file=$IMAGE,if=mtd,format=raw"
-    -nic "user,model=open_eth,hostfwd=udp::$MATTER_PORT-:5540,hostfwd=tcp::$API_PORT-:6053"
+    -nic "${QEMU_NIC:-user,model=open_eth,hostfwd=udp::$MATTER_PORT-:5540,hostfwd=tcp::$API_PORT-:6053}"
     -global driver=timer.esp32.timg,property=wdt_disable,value=true)
 }
 
