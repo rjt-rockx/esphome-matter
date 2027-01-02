@@ -618,7 +618,13 @@ class Api:
         self._call(self._cli.cover_command, self.entities[object_id].key, **kw)
 
     def action(self, name: str, **data: Any) -> None:
-        self._run(self._cli.execute_service(self.services[name], data), 60)
+        async def run() -> None:
+            await self._cli.execute_service(self.services[name], data)
+            # An action isn't acknowledged. The device handles messages in order, so once it answers this one it has
+            # run the action, and a Matter command sent afterwards can't overtake it.
+            await self._cli.device_info()
+
+        self._run(run(), 60)
 
     def action_burst(self, name: str, calls: list[dict]) -> float:
         """Fire all `calls` of an API action concurrently; returns the elapsed seconds."""
