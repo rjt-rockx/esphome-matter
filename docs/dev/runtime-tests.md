@@ -23,3 +23,23 @@ the component changes. UDP port 5540 and TCP port 6053 must be free.
 After a test run, the logs of the device and the controller are in `test-artifacts/runtime`.
 
 QEMU only emulates Ethernet. Wi-Fi, Thread and BLE have to be tested on hardware.
+
+## Certification scripts
+
+`tools/qemu/certify.sh` runs three of Matter's certification scripts from connectedhomeip against the firmware. CI runs
+it after the runtime tests, on the same image.
+
+- `TC_DeviceBasicComposition`: the structure of the data model, such as descriptors, tags and global attributes.
+- `TC_DeviceConformance`: whether endpoints have the clusters, features and elements that their device types require.
+- `TC_DefaultWarnings`: values that were left at their defaults.
+
+It needs Linux, root, Docker, iproute2 and dnsmasq (`sudo apt-get install iproute2 dnsmasq-base`), and IPv6 enabled in
+the kernel. While it runs, it adds the network interface `matter-cert` with the subnet `192.168.5.0/24`.
+
+```sh
+PATH=$PWD/.venv/bin:$PATH tools/qemu/run.sh build    # the image of the runtime tests
+sudo QEMU_DIR="$HOME/tools/qemu/x/qemu" tools/qemu/certify.sh ~/build-qemu/firmware/flash.bin
+```
+
+Every script gets a factory-new device. A script only passes if all its tests pass and none are skipped. The logs are
+in `test-artifacts/certification`.
