@@ -2,10 +2,18 @@
 esphome:
   name: matter-runtime
   on_boot:
+    # Before Matter starts, so the lock already has a state by then.
+    - priority: 600
+      then:
+        - lock.template.publish:
+            id: test_lock
+            state: UNLOCKED
     # The first state of a template binary sensor doesn't call callbacks.
-    - binary_sensor.template.publish:
-        id: test_button
-        state: false
+    - priority: -100
+      then:
+        - binary_sensor.template.publish:
+            id: test_button
+            state: false
 
 esp32:
   toolchain: esp-idf
@@ -36,6 +44,31 @@ api:
       then:
         - globals.set:
             id: refuse_on
+            value: !lambda "return refuse;"
+    - action: set_lock_refuse
+      variables:
+        refuse: bool
+      then:
+        - globals.set:
+            id: refuse_lock
+            value: !lambda "return refuse;"
+    - action: jam_lock
+      then:
+        - lock.template.publish:
+            id: test_lock
+            state: JAMMED
+    - action: start_locking
+      then:
+        - lock.template.publish:
+            id: test_lock
+            state: LOCKING
+
+    - action: set_cover_refuse
+      variables:
+        refuse: bool
+      then:
+        - globals.set:
+            id: cover_refuse
             value: !lambda "return refuse;"
 
     - action: press_button
@@ -72,6 +105,10 @@ matter:
       on_off_plug_in_unit: test_switch
     3:
       temperature_sensor: test_temperature
+    4:
+      window_covering: test_cover
+    5:
+      door_lock: test_lock
     6:
       fan: test_fan
     8:
@@ -88,6 +125,15 @@ globals:
   - id: refuse_on
     type: bool
     initial_value: "false"
+  - id: refuse_lock
+    type: bool
+    initial_value: "false"
+  - id: cover_refuse
+    type: bool
+    initial_value: "false"
+  - id: cover_destination
+    type: float
+    initial_value: "1.0"
 
 output:
   - platform: template
@@ -154,7 +200,102 @@ switch:
     optimistic: true
     restore_mode: ALWAYS_ON
 
+# Not optimistic either.
+lock:
+  - platform: template
+    id: test_lock
+    name: Test Lock
+    lock_action:
+      - if:
+          condition:
+            lambda: "return !id(refuse_lock);"
+          then:
+            - logger.log: "lock_action run"
+            - lock.template.publish:
+                id: test_lock
+                state: LOCKED
+          else:
+            - logger.log: "lock refused"
+    unlock_action:
+      - logger.log: "unlock_action run"
+      - lock.template.publish:
+          id: test_lock
+          state: UNLOCKED
+
 sensor:
   - platform: template
     id: test_temperature
     name: Test Temperature
+
+# A cover that takes 5 s from end to end. It moves to cover_destination in steps.
+cover:
+  - platform: template
+    id: test_cover
+    name: Test Cover
+    has_position: true
+    restore_mode: NO_RESTORE
+    open_action:
+      - script.execute:
+          id: cover_command
+          destination: 1.0
+    close_action:
+      - script.execute:
+          id: cover_command
+          destination: 0.0
+    position_action:
+      - script.execute:
+          id: cover_command
+          destination: !lambda "return pos;"
+    stop_action:
+      - script.stop: move_cover
+      - cover.template.publish:
+          id: test_cover
+          current_operation: IDLE
+    tilt_action:
+      - if:
+          condition:
+            lambda: "return !id(cover_refuse);"
+          then:
+            - cover.template.publish:
+                id: test_cover
+                tilt: !lambda "return tilt;"
+
+script:
+  - id: cover_command
+    parameters:
+      destination: float
+    then:
+      - if:
+          condition:
+            lambda: "return !id(cover_refuse);"
+          then:
+            - logger.log:
+                format: "cover moves to %.2f"
+                args: [destination]
+            - globals.set:
+                id: cover_destination
+                value: !lambda "return destination;"
+            - script.execute: move_cover
+          else:
+            - logger.log: "cover command refused"
+  - id: move_cover
+    mode: restart
+    then:
+      - while:
+          condition:
+            lambda: "return std::abs(id(test_cover).position - id(cover_destination)) > 0.01f;"
+          then:
+            - lambda: |-
+                bool opening = id(cover_destination) > id(test_cover).position;
+                id(test_cover).current_operation =
+                    opening ? cover::COVER_OPERATION_OPENING : cover::COVER_OPERATION_CLOSING;
+                id(test_cover).publish_state();
+            - delay: 500ms
+            - lambda: |-
+                float left = id(cover_destination) - id(test_cover).position;
+                id(test_cover).position += clamp(left, -0.1f, 0.1f);
+                id(test_cover).publish_state();
+      - cover.template.publish:
+          id: test_cover
+          position: !lambda "return id(cover_destination);"
+          current_operation: IDLE

@@ -31,6 +31,7 @@ from .data_model.conformance import (
     resolve_feature_requirements,
 )
 from .data_model.device_types import (
+    COVER_FEATURES,
     DEVICE_TYPES,
     DEVICE_TYPES_BY_CONF_KEY,
     DEVICE_TYPES_BY_ID,
@@ -132,6 +133,7 @@ class Endpoint:
         )
         self._device_types: list[DeviceType] = []
         self._light_variables = {}
+        self._cover_variables = {}
         self._fan_variables = {}
 
     @property
@@ -191,6 +193,7 @@ class Endpoint:
             for feature_name in (
                 *device_config.get(CONF_WITH_FEATURES, ()),
                 *ESP_MATTER_DEFAULT_FEATURES.get(config_key, ()),
+                *(COVER_FEATURES if CONF_COVER_ID in device_config else ()),
             ):
                 feature = cluster.get_feature(feature_name)
                 if feature is not None:
@@ -333,6 +336,22 @@ class Endpoint:
                         f"cluster: {names}. Add it to `{CONF_WITH_FEATURES}`."
                     )
 
+            # PINs, users and credentials aren't implemented, and neither are
+            # the other features, so a bound lock must not advertise any.
+            if (
+                resulting_codes
+                and cluster.conf_key == "door_lock"
+                and CONF_LOCK_ID in self._config.get("door_lock", {})
+            ):
+                names = ", ".join(
+                    cluster.get_feature(code).conf_key
+                    for code in sorted(resulting_codes)
+                )
+                raise cv.Invalid(
+                    f"Matter endpoint {self._endpoint_id} binds a lock, which doesn't "
+                    f"support these features of the door lock cluster: {names}"
+                )
+
             cluster_config = self._cluster_configs[cluster.conf_key]
             for code in inferred_codes:
                 cluster_config.enabled_features[cluster.get_feature(code).name] = True
@@ -451,6 +470,9 @@ class Endpoint:
                 '#include "esphome/components/matter/entities/fans.h"'
             )
             cg.add(var.register_fan(fan_, self._endpoint_id))
+        if CONF_LOCK_ID in device_config:
+            lock_ = await cg.get_variable(device_config[CONF_LOCK_ID])
+            cg.add(var.register_lock(lock_, self._endpoint_id))
         if CONF_SWITCH_ID in device_config:
             switch_ = await cg.get_variable(device_config[CONF_SWITCH_ID])
             cg.add(var.register_switch(switch_, self._endpoint_id))
@@ -460,8 +482,18 @@ class Endpoint:
                 var.register_generic_switch(button, self._endpoint_id, MULTI_PRESS_MAX)
             )
 
+        # The cover mapping is created by the build callback, see _make_device_type_lines().
+        cover_features = ()
+        if CONF_COVER_ID in device_config:
+            cover_features = COVER_FEATURES
+            cover_ = await cg.get_variable(device_config[CONF_COVER_ID])
+            self._cover_variables[device_type.name] = cover_
+
         # Register extra features
-        for enabled_feature in device_config.get(CONF_WITH_FEATURES, ()):
+        for enabled_feature in (
+            *device_config.get(CONF_WITH_FEATURES, ()),
+            *cover_features,
+        ):
             for cluster in device_type.server_clusters:
                 if feature := cluster.get_feature(enabled_feature):
                     cluster_config = self._cluster_configs[cluster.conf_key]
@@ -551,6 +583,13 @@ class Endpoint:
                 lines.append(
                     f"{config_var}.{cluster.espm_namespace}.feature_flags = {flags};"
                 )
+
+        if cover := self._cover_variables.get(device_type.name):
+            # After the feature flags, because it adds tilt to them.
+            lines.append(
+                f"esphome::matter::global_matter_component->configure_cover({cover}, {self._endpoint_id}, "
+                f"{config_var}.window_covering);"
+            )
 
         lines.extend(
             (
@@ -757,6 +796,10 @@ async def register_endpoints(var, config: ConfigType):
         add_idf_sdkconfig_option(
             sdkconfig_option, sdkconfig_option in enabled_sdkconfig_clusters
         )
+
+    # Compiles the callbacks of the Door Lock server in entities/locks.cpp.
+    if "CONFIG_SUPPORT_DOOR_LOCK_CLUSTER" in enabled_sdkconfig_clusters:
+        cg.add_define("USE_MATTER_DOOR_LOCK")
 
     for global_include in global_includes:
         cg.add_global(cg.RawStatement(global_include), prepend=True)

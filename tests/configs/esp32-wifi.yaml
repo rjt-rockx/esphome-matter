@@ -41,6 +41,10 @@ matter:
       generic_switch: button_up
     6:
       fan: ceiling_fan
+    7:
+      door_lock: front_door
+    8:
+      window_covering: blind
 
 fan:
   - platform: template
@@ -94,3 +98,15 @@ switch:
   - platform: gpio
     pin: GPIO2
     id: relay
+
+lock:
+  - platform: template
+    id: front_door
+    name: Front Door
+    optimistic: true
+
+cover:
+  - platform: template
+    id: blind
+    name: Blind
+    optimistic: true

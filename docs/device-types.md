@@ -86,6 +86,58 @@ on at the highest speed. Preset modes aren't exposed, and changing the speed fro
 The traits of the fan are read once at boot. If the fan doesn't follow a command from Matter within a second, Matter goes
 back to showing the actual state of the fan.
 
+# Door locks
+
+`lock_id` binds an ESPHome [lock](https://esphome.io/components/lock/) to
+[`door_lock`](generated/device_types.md#door_lock).
+
+```yaml
+matter:
+  endpoints:
+    1:
+      door_lock: front_door # Short for `lock_id: front_door`
+```
+
+> [!WARNING]
+> Every Matter controller that has access to the device can unlock it without a PIN.
+
+PINs, users and credentials aren't supported, so a command that carries a PIN is rejected. Features of the door lock
+cluster can't be enabled together with `lock_id`.
+
+`LockDoor` and `UnlockDoor` are passed on to the lock. The response only says that the command was passed on. What
+Matter shows is the state that the lock publishes:
+
+| ESPHome                                     | Matter `LockState` |
+| ------------------------------------------- | ------------------ |
+| `LOCKED`                                    | Locked             |
+| `UNLOCKED`, `OPEN`                          | Unlocked           |
+| `JAMMED`, `LOCKING`, `UNLOCKING`, `OPENING` | Not fully locked   |
+| unknown                                     | null               |
+
+A restart never locks or unlocks. Opening the latch (`UnboltDoor`) isn't supported.
+
+# Covers
+
+`cover_id` synchronizes an ESPHome cover with [`window_covering`](generated/device_types.md#window_covering).
+
+```yaml
+matter:
+  endpoints:
+    1:
+      window_covering: blind # Short for `cover_id: blind`
+```
+
+The features follow the cover, so `with_features` isn't needed. Lift is always there, and tilt is added if the cover
+supports it. A cover without position support only opens and closes: a controller that asks for a position in between
+gets the nearest end. A cover without stop support ignores `StopMotion`.
+
+Matter positions are percentages closed, ESPHome positions are fractions open: ESPHome's `position: 0.8` is 20% in Matter.
+
+ESPHome doesn't tell where a moving cover is going. If it wasn't moved by Matter, the Matter target is the end that it is
+moving towards until it stops. It also doesn't tell whether the lift or the tilt is moving, so a movement is reported as
+a lift movement. If a cover doesn't start moving within a second after a command from Matter, for example because it
+refuses it, Matter goes back to showing the actual position.
+
 # Switches
 
 For a complete overview of supported actions, see the documentation on [actions](actions.md).
@@ -346,7 +398,6 @@ The following device types are untested. Many of them can still successfully be 
 types can be done with the [set_attribute](actions.md#set_attribute) action and [on_attribute](actions.md#on_attribute)
 trigger.
 
-- [`door_lock`](generated/device_types.md#door_lock)
 - [`aggregator`](generated/device_types.md#aggregator)
 - [`power_source`](generated/device_types.md#power_source)
 - [`ota_requestor`](generated/device_types.md#ota_requestor)
@@ -383,7 +434,6 @@ trigger.
 - [`video_doorbell`](generated/device_types.md#video_doorbell)
 - [`chime`](generated/device_types.md#chime)
 - [`doorbell`](generated/device_types.md#doorbell)
-- [`window_covering`](generated/device_types.md#window_covering)
 - [`closure`](generated/device_types.md#closure)
 - [`closure_panel`](generated/device_types.md#closure_panel)
 - [`closure_controller`](generated/device_types.md#closure_controller)
