@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <esp_matter_cluster.h>
+#include <utility>
 
 static const char *const TAG = "matter";
 
@@ -20,6 +21,28 @@ struct EspMatterNodeHeader {
   void *endpoint_list;
   uint16_t min_unused_endpoint_id;
 };
+
+// The Matter stack steps these attributes during a transition, every few tens of
+// milliseconds. By default esp-matter writes a non-volatile attribute to flash on
+// every change, which is too slow to keep up and wears the
+// flash. Deferred persistence writes the latest value a few seconds later.
+void defer_transition_persistence(uint16_t endpoint_id) {
+  using namespace chip::app::Clusters;
+  const std::pair<uint32_t, uint32_t> attributes[] = {
+      {LevelControl::Id, LevelControl::Attributes::CurrentLevel::Id},
+      {ColorControl::Id, ColorControl::Attributes::CurrentHue::Id},
+      {ColorControl::Id, ColorControl::Attributes::CurrentSaturation::Id},
+      {ColorControl::Id, ColorControl::Attributes::CurrentX::Id},
+      {ColorControl::Id, ColorControl::Attributes::CurrentY::Id},
+      {ColorControl::Id, ColorControl::Attributes::ColorTemperatureMireds::Id},
+      {ColorControl::Id, ColorControl::Attributes::EnhancedCurrentHue::Id},
+  };
+  for (const auto &[cluster_id, attribute_id] : attributes) {
+    auto *attribute = esp_matter::attribute::get(endpoint_id, cluster_id, attribute_id);
+    if (attribute != nullptr)
+      esp_matter::attribute::set_deferred_persistence(attribute);
+  }
+}
 
 }  // namespace
 
@@ -82,6 +105,7 @@ bool MatterComponent::create_endpoints_(esp_matter::node_t *node) {
       ESP_LOGE(TAG, "Failed to build endpoint %u", endpoint_id);
       return false;
     }
+    defer_transition_persistence(endpoint_id);
 
     ESP_LOGD(TAG, "Endpoint created: id=%u", endpoint_id);
   }
