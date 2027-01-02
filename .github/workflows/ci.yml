@@ -1,21 +1,283 @@
-name: Compile plug example
+name: CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+    paths:
+      - "components/**"
+      - "tests/**"
+      - "tools/esp-matter-version"
+      - "tools/run_tests"
+      - "tools/validate-configs"
+      - ".github/workflows/ci.yml"
+
   pull_request:
+    paths:
+      - "components/**"
+      - "tests/**"
+      - "tools/esp-matter-version"
+      - "tools/run_tests"
+      - "tools/validate-configs"
+      - ".github/workflows/ci.yml"
+
+permissions:
+  contents: read
+
+env:
+  DEFAULT_PYTHON: "3.12"  # Same as ESPHome
 
 jobs:
-  esp32-c6:
-    runs-on: ubuntu-latest
+  validate:
+    name: Validate config (ESPHome ${{ matrix.esphome-version }})
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        # Keep roughly in sync with flake.nix
+        esphome-version:
+          - 2026.9.0
+          - 2026.11.0
+          - 2026.12.3
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Python ${{ env.DEFAULT_PYTHON }}
+        id: python
+        uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
-          cache: pip
-      - run: pip install -r requirements.txt
-      - name: Compile with dummy Wi-Fi credentials
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      - name: Install ESPHome
         run: |
-          printf 'wifi_ssid: test\nwifi_password: test-password\n' > examples/secrets.yaml
-          esphome compile examples/01-onoff-plug-c6.yaml
+          python -m venv .venv
+          .venv/bin/python -m pip install "esphome==${{ matrix.esphome-version }}" pytest
+
+      - name: Run unit tests
+        run: tools/run_tests
+
+      - name: Validate all test configs
+        run: tools/validate-configs
+
+  integration:
+    name: Validate esp-matter data model
+    runs-on: ubuntu-24.04
+    needs: validate
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Python ${{ env.DEFAULT_PYTHON }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      - name: Install ESPHome
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install "esphome==2026.12.3" pytest
+
+      - name: Read esp-matter version
+        id: esp-matter
+        run: echo "version=$(tools/esp-matter-version)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache esp-matter source
+        id: esp-matter-cache
+        uses: actions/cache@v6
+        with:
+          path: .cache/esp-matter
+          key: esp-matter-${{ runner.os }}-${{ steps.esp-matter.outputs.version }}
+
+      - name: Resolve esp-matter source
+        if: steps.esp-matter-cache.outputs.cache-hit != 'true'
+        run: |
+          .venv/bin/esphome compile tests/configs/esp32-wifi.yaml
+          mkdir -p .cache
+          cp -a tests/configs/.esphome/build/matter-ci-wifi/managed_components/davidvtwout__esp_matter .cache/esp-matter
+
+      - name: Run integration tests
+        env:
+          ESP_MATTER_SOURCE: .cache/esp-matter
+        run: .venv/bin/python -m pytest --color=yes tests/integration
+
+  compile:
+    name: Compile ${{ matrix.config }} (ESPHome ${{ matrix.esphome-version }})
+    runs-on: ubuntu-24.04
+    needs: validate
+    if: github.ref != 'refs/heads/main'
+    strategy:
+      matrix:
+        config:
+          - tests/configs/esp32-thread.yaml
+          - tests/configs/esp32-wifi.yaml
+          - tests/configs/esp32-ethernet.yaml
+        esphome-version:
+          - 2026.12.3
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Python ${{ env.DEFAULT_PYTHON }}
+        id: python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      - name: Install ESPHome
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install "esphome==${{ matrix.esphome-version }}"
+
+      - name: Cache ESP-IDF
+        uses: actions/cache@v6
+        with:
+          # ESPHome installs the tools for all variants when it runs in CI, so all jobs share this cache.
+          path: ~/.cache/esphome/idf
+          key: ${{ runner.os }}-esp-idf-${{ matrix.esphome-version }}-py${{ steps.python.outputs.python-version }}
+
+      - name: Install ccache
+        run: sudo apt-get update && sudo apt-get install -y ccache
+
+      - name: Cache ccache
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/.ccache
+          # Existing cache keys are never overwritten, so every run needs its own key to save an updated cache.
+          key: ${{ runner.os }}-ccache-${{ matrix.esphome-version }}-${{ matrix.config }}-${{ github.run_id }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-${{ matrix.esphome-version }}-${{ matrix.config }}-
+
+      - name: Compile ESPHome config
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+          CCACHE_COMPILERCHECK: content
+          CCACHE_MAXSIZE: 1G
+        run: |
+          ccache --zero-stats
+          .venv/bin/esphome compile "${{ matrix.config }}"
+
+      - name: Print ccache statistics
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+        run: ccache -s
+
+  compile-all-wifi-variants:
+    name: Compile matter-over-wifi ${{ matrix.esp32-variant }} (ESPHome ${{ matrix.esphome-version }})
+    runs-on: ubuntu-24.04
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    strategy:
+      matrix:
+        esphome-version:
+          - 2026.12.3
+        esp32-variant:
+          # - ESP32
+          # - ESP32C2
+          - ESP32C3
+          # - ESP32C5
+          # - ESP32C6
+          # - ESP32S2
+          - ESP32S3
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Python ${{ env.DEFAULT_PYTHON }}
+        id: python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      - name: Install ESPHome
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install "esphome==${{ matrix.esphome-version }}"
+
+      - name: Cache ESP-IDF
+        uses: actions/cache@v6
+        with:
+          # ESPHome installs the tools for all variants when it runs in CI, so all jobs share this cache.
+          path: ~/.cache/esphome/idf
+          key: ${{ runner.os }}-esp-idf-${{ matrix.esphome-version }}-py${{ steps.python.outputs.python-version }}
+
+      - name: Install ccache
+        run: sudo apt-get update && sudo apt-get install -y ccache
+
+      - name: Cache ccache
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/.ccache
+          # Existing cache keys are never overwritten, so every run needs its own key to save an updated cache.
+          key: ${{ runner.os }}-ccache-${{ matrix.esphome-version }}-${{ matrix.esp32-variant }}-wifi-${{ github.run_id }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-${{ matrix.esphome-version }}-${{ matrix.esp32-variant }}-wifi-
+
+      - name: Compile ESPHome config
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+          CCACHE_COMPILERCHECK: content
+          CCACHE_MAXSIZE: 1G
+        run: |
+          ccache --zero-stats
+          .venv/bin/esphome -s esp32_variant "${{ matrix.esp32-variant }}" compile tests/configs/esp32-wifi.yaml
+
+      - name: Print ccache statistics
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+        run: ccache -s
+
+  compile-all-thread-variants:
+    name: Compile matter-over-thread ${{ matrix.esp32-variant }} (ESPHome ${{ matrix.esphome-version }})
+    runs-on: ubuntu-24.04
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    strategy:
+      matrix:
+        esphome-version:
+          - 2026.12.3
+        esp32-variant:
+          # - ESP32C5
+          # - ESP32C6
+          - ESP32H2
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Python ${{ env.DEFAULT_PYTHON }}
+        id: python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      - name: Install ESPHome
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install "esphome==${{ matrix.esphome-version }}"
+
+      - name: Cache ESP-IDF
+        uses: actions/cache@v6
+        with:
+          # ESPHome installs the tools for all variants when it runs in CI, so all jobs share this cache.
+          path: ~/.cache/esphome/idf
+          key: ${{ runner.os }}-esp-idf-${{ matrix.esphome-version }}-py${{ steps.python.outputs.python-version }}
+
+      - name: Install ccache
+        run: sudo apt-get update && sudo apt-get install -y ccache
+
+      - name: Cache ccache
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/.ccache
+          # Existing cache keys are never overwritten, so every run needs its own key to save an updated cache.
+          key: ${{ runner.os }}-ccache-${{ matrix.esphome-version }}-${{ matrix.esp32-variant }}-thread-${{ github.run_id }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-${{ matrix.esphome-version }}-${{ matrix.esp32-variant }}-thread-
+
+      - name: Compile ESPHome config
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+          CCACHE_COMPILERCHECK: content
+          CCACHE_MAXSIZE: 1G
+        run: |
+          ccache --zero-stats
+          .venv/bin/esphome -s esp32_variant "${{ matrix.esp32-variant }}" compile tests/configs/esp32-thread.yaml
+
+      - name: Print ccache statistics
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+        run: ccache -s
