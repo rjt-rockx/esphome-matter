@@ -567,6 +567,10 @@ class Api:
     def switch(self, object_id: str, state: bool) -> None:
         self._call(self._cli.switch_command, self.entities[object_id].key, state)
 
+    def lock(self, object_id: str, locked: bool) -> None:
+        command = self._lib.LockCommand.LOCK if locked else self._lib.LockCommand.UNLOCK
+        self._call(self._cli.lock_command, self.entities[object_id].key, command)
+
     def action(self, name: str, **data: Any) -> None:
         self._run(self._cli.execute_service(self.services[name], data), 60)
 

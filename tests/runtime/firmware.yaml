@@ -1,6 +1,13 @@
 # Firmware for the runtime tests, see docs/dev/runtime-tests.md. ESP32 with the Ethernet interface that QEMU emulates.
 esphome:
   name: matter-runtime
+  # Before Matter starts, so the lock already has a state by then.
+  on_boot:
+    priority: 600
+    then:
+      - lock.template.publish:
+          id: test_lock
+          state: UNLOCKED
 
 esp32:
   toolchain: esp-idf
@@ -32,6 +39,23 @@ api:
         - globals.set:
             id: refuse_on
             value: !lambda "return refuse;"
+    - action: set_lock_refuse
+      variables:
+        refuse: bool
+      then:
+        - globals.set:
+            id: refuse_lock
+            value: !lambda "return refuse;"
+    - action: jam_lock
+      then:
+        - lock.template.publish:
+            id: test_lock
+            state: JAMMED
+    - action: start_locking
+      then:
+        - lock.template.publish:
+            id: test_lock
+            state: LOCKING
 
 network:
   enable_ipv6: true
@@ -49,9 +73,14 @@ matter:
       on_off_plug_in_unit: test_switch
     3:
       temperature_sensor: test_temperature
+    5:
+      door_lock: test_lock
 
 globals:
   - id: refuse_on
+    type: bool
+    initial_value: "false"
+  - id: refuse_lock
     type: bool
     initial_value: "false"
 
@@ -92,6 +121,28 @@ switch:
       - switch.template.publish:
           id: test_switch
           state: false
+
+# Not optimistic either.
+lock:
+  - platform: template
+    id: test_lock
+    name: Test Lock
+    lock_action:
+      - if:
+          condition:
+            lambda: "return !id(refuse_lock);"
+          then:
+            - logger.log: "lock_action run"
+            - lock.template.publish:
+                id: test_lock
+                state: LOCKED
+          else:
+            - logger.log: "lock refused"
+    unlock_action:
+      - logger.log: "unlock_action run"
+      - lock.template.publish:
+          id: test_lock
+          state: UNLOCKED
 
 sensor:
   - platform: template
