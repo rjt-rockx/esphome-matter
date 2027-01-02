@@ -96,3 +96,10 @@ def test_sensor_burst(node, api, device):
     time.sleep(QUIET)
     assert node.read(TEMPERATURE, "TemperatureMeasurement", "MeasuredValue") == 1900
     assert not device.log_lines(log, "Failed to schedule")
+
+
+def test_names(node):
+    """Endpoints with the same device type are told apart by the name of their entity."""
+    for endpoint, name in ((SWITCH, "Test Switch"), (9, "Test Boot Switch")):
+        (tag,) = node.read(endpoint, "Descriptor", "TagList")
+        assert tag["label"] == name
