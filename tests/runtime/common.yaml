@@ -1,5 +1,5 @@
 # Firmware for the runtime tests, see docs/dev/runtime-tests.md. This file is what every target shares, and each target
-# adds its board and network: see firmware.yaml (QEMU).
+# adds its board and network: firmware.yaml (QEMU) and firmware-esp32c6.yaml (esp-emu).
 esphome:
   name: matter-runtime
   on_boot:
