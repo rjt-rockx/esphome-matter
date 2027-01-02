@@ -556,12 +556,18 @@ class Endpoint:
             f"esphome::matter::keep_state_after_restart({config_var});",
         ]
 
+        light = self._light_variables.get(device_type.name)
+        if light is not None and device_type.name != "on_off_light":
+            self.global_includes.add(
+                '#include "esphome/components/matter/matter_conversions.h"'
+            )
+            # Only used if Matter hasn't stored a level yet. Without it, the cluster starts at the minimum level.
+            lines.append(
+                f"{config_var}.level_control.current_level = nullable<uint8_t>("
+                f"esphome::matter::conversion::to_matter::brightness({light}->remote_values.get_brightness()));"
+            )
         if device_type.name in ("color_temperature_light", "extended_color_light"):
-            light = self._light_variables.get(device_type.name)
             if light is not None:
-                self.global_includes.add(
-                    '#include "esphome/components/matter/matter_conversions.h"'
-                )
                 traits_var = f"light_traits_{index}"
                 lines.extend(
                     (
