@@ -9,10 +9,10 @@ import esphome.config_validation as cv
 from esphome.const import CONF_LIGHT_ID
 
 from ..const import (
+    CONF_FAN_ID,
     CONF_FIXED_ATTRIBUTES,
     CONF_MAX_LEVEL,
     CONF_MIN_LEVEL,
-    CONF_FAN_ID,
     CONF_SWITCH_ID,
     CONF_WITH_FEATURES,
 )
