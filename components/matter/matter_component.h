@@ -9,6 +9,7 @@
 #include "entities/covers.h"
 #include "entities/fans.h"
 #include "entities/generic_switches.h"
+#include "entities/climates.h"
 #include "entities/lights.h"
 #include "entities/locks.h"
 #include "entities/sensors.h"
@@ -89,6 +90,9 @@ class MatterComponent : public Component {
 #ifdef USE_MATTER_FAN
   void register_fan(fan::Fan *fan, uint16_t endpoint_id);
 #endif  // USE_MATTER_FAN
+#ifdef USE_CLIMATE
+  void register_climate(climate::Climate *climate, uint16_t endpoint_id);
+#endif  // USE_CLIMATE
 #ifdef USE_LIGHT
   void register_light(light::LightState *light, uint16_t endpoint_id);
 #endif  // USE_LIGHT

@@ -138,6 +138,7 @@ class Endpoint:
         self._light_variables = {}
         self._cover_variables = {}
         self._fan_variables = {}
+        self._climate_variables = {}
 
     @property
     def device_type_keys(self) -> list[str]:
@@ -160,6 +161,9 @@ class Endpoint:
     @property
     def config(self) -> dict:
         return self._config
+
+    def _has_climate(self) -> bool:
+        return CONF_CLIMATE_ID in self._config.get("thermostat", {})
 
     def register_usage(self, cluster: Cluster, usage: Attribute | Event) -> None:
         self.usages.append((cluster, usage))
@@ -341,6 +345,9 @@ class Endpoint:
                         f"Matter endpoint {self._endpoint_id} selects conflicting "
                         f"features for cluster '{cluster.name}': {', '.join(selected)}"
                     )
+                # A bound climate decides between heating and cooling at boot.
+                if cluster.conf_key == "thermostat" and self._has_climate():
+                    continue
                 if len(selected) < choice.min and any(
                     feature.conformance.choice_applies(resulting_codes)
                     for feature in features
@@ -499,6 +506,11 @@ class Endpoint:
                 var.register_generic_switch(button, self._endpoint_id, MULTI_PRESS_MAX)
             )
 
+        if CONF_CLIMATE_ID in device_config:
+            climate_ = await cg.get_variable(device_config[CONF_CLIMATE_ID])
+            self._climate_variables[device_type.name] = climate_
+            cg.add(var.register_climate(climate_, self._endpoint_id))
+
         # The cover mapping is created by the build callback, see _make_device_type_lines().
         cover_features = ()
         if CONF_COVER_ID in device_config:
@@ -614,12 +626,25 @@ class Endpoint:
                 f"{config_var}.window_covering);"
             )
 
+        climate_ = self._climate_variables.get(device_type.name)
+        if climate_ is not None:
+            lines.append(
+                f"esphome::matter::configure_thermostat({climate_}, {config_var}.thermostat);"
+            )
+
         lines.extend(
             (
                 f"if (esp_matter::endpoint::{device_type.namespace}::add(endpoint, &{config_var}) != ESP_OK)",
                 "  return false;",
             )
         )
+        if climate_ is not None:
+            lines.extend(
+                (
+                    f"if (!esphome::matter::add_thermostat_limits({climate_}, endpoint))",
+                    "  return false;",
+                )
+            )
         if fan is not None:
             # Before other features, so SpeedMax comes from the fan.
             lines.extend(

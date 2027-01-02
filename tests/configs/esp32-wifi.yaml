@@ -45,6 +45,8 @@ matter:
       door_lock: front_door
     8:
       window_covering: blind
+    9:
+      thermostat: heater
 
 fan:
   - platform: template
@@ -110,3 +112,20 @@ cover:
     id: blind
     name: Blind
     optimistic: true
+
+climate:
+  - platform: thermostat
+    id: heater
+    name: Heater
+    sensor: internal_temp
+    default_preset: home
+    preset:
+      - name: home
+        default_target_temperature_low: 20 °C
+    min_heating_off_time: 60s
+    min_heating_run_time: 60s
+    min_idle_time: 30s
+    idle_action:
+      - switch.turn_off: relay
+    heat_action:
+      - switch.turn_on: relay

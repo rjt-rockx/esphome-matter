@@ -4,12 +4,13 @@ import logging
 from pathlib import Path
 
 from esphome import automation
-from esphome.components import binary_sensor, cover, fan, light, lock, switch
+from esphome.components import binary_sensor, climate, cover, fan, light, lock, switch
 import esphome.config_validation as cv
 from esphome.const import CONF_LIGHT_ID
 
 from ..const import (
     CONF_BINARY_SENSOR_ID,
+    CONF_CLIMATE_ID,
     CONF_COVER_ID,
     CONF_FAN_ID,
     CONF_FIXED_ATTRIBUTES,
@@ -76,6 +77,18 @@ def _parse_cluster_include(cluster_id: int, data: dict) -> Cluster:
         server_locked=data.get("server_locked", False),
         client_locked=data.get("client_locked", False),
     )
+
+
+def _climate_decides_features(config):
+    decided = {"heating", "cooling", "auto_mode"}.intersection(
+        config.get(CONF_WITH_FEATURES, ())
+    )
+    if CONF_CLIMATE_ID in config and decided:
+        raise cv.Invalid(
+            f"The modes of the climate decide these features: {', '.join(sorted(decided))}",
+            path=[CONF_WITH_FEATURES],
+        )
+    return config
 
 
 def _move_to_fixed_attributes(config):
@@ -246,6 +259,11 @@ class DeviceType:
             schema[cv.Optional(CONF_COVER_ID)] = cv.use_id(cover.Cover)
             return automation.maybe_conf(CONF_COVER_ID, schema)
 
+        if self.name == "thermostat":
+            schema[cv.Optional(CONF_CLIMATE_ID)] = cv.use_id(climate.Climate)
+            # Allow the short form `thermostat: climate_id`.
+            return automation.maybe_conf(CONF_CLIMATE_ID, schema)
+
         # If a device type is a simple sensor with only a single sensor attribute, the config may be simplified from;
         #   temperature_sensor:
         #     temperature: sensor_id
@@ -263,6 +281,7 @@ class DeviceType:
             maybe_empty(self._schema()),
             _move_to_fixed_attributes,
             _add_button_features,
+            _climate_decides_features,
         )
 
 
