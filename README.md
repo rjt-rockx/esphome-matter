@@ -1,17 +1,15 @@
 # esphome-matter
 
-![GitHub stars](https://img.shields.io/github/stars/DavidvtWout/esphome-matter)
-![GitHub forks](https://img.shields.io/github/forks/DavidvtWout/esphome-matter)
-![GitHub watchers](https://img.shields.io/github/watchers/DavidvtWout/esphome-matter)
+ESPHome external component that turns an ESP32 into a Matter device.
 
-ESPHome external component adding Matter 1.6 support.
+This is a fork of [DavidvtWout/esphome-matter](https://github.com/DavidvtWout/esphome-matter), which does most of the
+work and is merged regularly. The goal here is that the entities in an ESPHome config can be used as Matter devices
+directly, without writing automations to keep both sides in sync. What this fork adds:
 
-> This project is still in early-development so don't expect a perfectly working setup. Both matter-over-wifi and
-> matter-over-thread are now working. It's possible to commission a device to a matter controller, and lights, switches
-> and sensors are mostly working. Many other device types can also be created and interacted with using on_attribute
-> triggers and set_attribute actions.
+- `switch_id` for [plugs and relays](docs/device-types.md#plugs-and-relays).
+- [Tests that run the firmware](docs/dev/runtime-tests.md) in QEMU with a Matter controller and the ESPHome API.
 
-That being said, esphome-matter is usable now, so give it a try!
+> This project is still in early development. The additions of this fork have only been tested in QEMU, not on hardware.
 
 # Supported Hardware
 
@@ -78,7 +76,7 @@ esp32:
     type: esp-idf
 
 external_components:
-  - source: github://DavidvtWout/esphome-matter@v0.2.0
+  - source: github://rjt-rockx/esphome-matter
 
 logger:
 

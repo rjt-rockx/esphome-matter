@@ -1,0 +1,82 @@
+name: Runtime tests
+
+# Runs the firmware in QEMU, see docs/dev/runtime-tests.md.
+on:
+  push:
+    branches:
+      - main
+    paths: &paths
+      - "components/**"
+      - "tests/runtime/**"
+      - "tools/harness/**"
+      - "tools/qemu/**"
+      - ".github/workflows/runtime.yml"
+  pull_request:
+    paths: *paths
+
+concurrency:
+  group: runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  QEMU_TAG: "20260417"
+
+jobs:
+  runtime:
+    name: Run firmware in QEMU
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      RUNTIME_BUILD_DIR: ${{ github.workspace }}/.cache/build
+      QEMU_DIR: ${{ github.workspace }}/.cache/qemu/x/qemu
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 1G
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        id: python
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ccache libslirp0 libglib2.0-0 libsdl2-2.0-0 libpixman-1-0
+          python -m venv .venv
+          .venv/bin/python -m pip install esphome==2026.12.3 pytest
+          npm ci --prefix tools/harness
+
+      - name: Cache QEMU
+        uses: actions/cache@v6
+        with:
+          path: .cache/qemu
+          key: qemu-${{ runner.os }}-${{ env.QEMU_TAG }}
+      - name: Cache ESP-IDF
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/esphome/idf
+          # Shared with the compile jobs in ci.yml.
+          key: ${{ runner.os }}-esp-idf-2026.12.3-py${{ steps.python.outputs.python-version }}
+      - name: Cache ccache
+        uses: actions/cache@v6
+        with:
+          path: .cache/ccache
+          key: ${{ runner.os }}-ccache-runtime-${{ github.run_id }}
+          restore-keys: ${{ runner.os }}-ccache-runtime-
+
+      - name: Run tests
+        run: .venv/bin/python -m pytest tests/runtime -v --color=yes
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: runtime-logs
+          path: test-artifacts/runtime/

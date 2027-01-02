@@ -23,23 +23,15 @@ changes, use the commented-out `path=` option there.
 
 ## Project direction
 
-esphome-matter should mainly be a translation layer between Matter and ESPHome. The actual behaviour of a device
-preferably already exists in ESPHome itself, so keep device type implementations in C++ limited.
+This is a fork of [DavidvtWout/esphome-matter](https://github.com/DavidvtWout/esphome-matter). Upstream prefers YAML
+packages over C++ for device types. This fork binds ESPHome entities directly instead (`switch_id`, `light_id`), because
+keeping two sides in sync from automations goes wrong when both change at once.
 
-The idea is that most device types can eventually be implemented purely in YAML, as packages in `packages/`. The
-building blocks for this are:
-
-- `on_attribute` triggers and the `matter.set_attribute` action, to keep Matter attributes and ESPHome entities in sync.
-- `matter.send_command` and `matter.send_event` actions.
-- The converter functions in `esphome::matter::conversion::to_matter` and `from_matter` (`matter_conversions.h`), which
-  can be used in lambdas.
-- An `on_command` trigger, which is planned but not implemented yet.
-
-A package is also a quick way to prototype a new device type. If something can't be done in YAML yet, prefer adding the
-missing generic building block over writing C++ for that one device type.
-
-The light packages are examples of this approach, although the `light_id` option, which is implemented in C++, is still
-recommended for normal use of lights.
+- Keep the difference with upstream small, and merge upstream regularly. Put additions in new files where possible.
+- Don't open issues or pull requests upstream.
+- Only add what a user notices, or what finds bugs that the other tests can't.
+- An entity binding in `components/matter/entities/` needs a test in `tests/runtime`. Follow `switches.cpp`: the entity is
+  the source of truth, and both directions pass on the newest state instead of every change.
 
 ## Personal instructions
 
@@ -63,6 +55,8 @@ python -m venv .venv && .venv/bin/python -m pip install esphome==2026.12.2 pytes
 
 tools/validate-configs     # `esphome config` on every fixture in tests/configs (seconds, no toolchain needed)
 tools/run_tests            # unit tests, plus integration tests if a fixture has been compiled before
+
+.venv/bin/python -m pytest tests/runtime -v  # runs the firmware in QEMU, see docs/dev/runtime-tests.md
 
 # Single test. Must be `python -m pytest` from the repo root; bare `pytest` can't import `components`.
 .venv/bin/python -m pytest tests/unit/test_feature_conformance.py::test_feature_cascading

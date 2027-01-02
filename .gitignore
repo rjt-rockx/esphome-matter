@@ -76,3 +76,6 @@ dmypy.json
 # .vscode/
 # Temporary file for partial code execution
 tempCodeRunnerFile.py
+
+# Logs of the runtime tests
+/test-artifacts/
