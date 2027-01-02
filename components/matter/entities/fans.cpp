@@ -191,7 +191,8 @@ void MatterFanMapping::write_attributes(intptr_t context) {
   int speed = std::clamp(static_cast<int>(state >> 8), 1, count);
   int speed_max = std::min(count, MAX_SPEED_MAX);
   uint8_t matter_speed = on ? (speed * speed_max + count - 1) / count : 0;
-  chip::Percent percent = on ? speed * 100 / count : 0;
+  // At least 1, because 0 means off.
+  chip::Percent percent = on ? std::max(speed * 100 / count, 1) : 0;
 
   mapping->writing_ = true;
   if (!on) {
