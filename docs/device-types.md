@@ -86,6 +86,36 @@ on at the highest speed. Preset modes aren't exposed, and changing the speed fro
 The traits of the fan are read once at boot. If the fan doesn't follow a command from Matter within a second, Matter goes
 back to showing the actual state of the fan.
 
+# Door locks
+
+`lock_id` binds an ESPHome [lock](https://esphome.io/components/lock/) to
+[`door_lock`](generated/device_types.md#door_lock).
+
+```yaml
+matter:
+  endpoints:
+    1:
+      door_lock: front_door # Short for `lock_id: front_door`
+```
+
+> [!WARNING]
+> Every Matter controller that has access to the device can unlock it without a PIN.
+
+PINs, users and credentials aren't supported, so a command that carries a PIN is rejected. Features of the door lock
+cluster can't be enabled together with `lock_id`.
+
+`LockDoor` and `UnlockDoor` are passed on to the lock. The response only says that the command was passed on. What
+Matter shows is the state that the lock publishes:
+
+| ESPHome                                     | Matter `LockState` |
+| ------------------------------------------- | ------------------ |
+| `LOCKED`                                    | Locked             |
+| `UNLOCKED`, `OPEN`                          | Unlocked           |
+| `JAMMED`, `LOCKING`, `UNLOCKING`, `OPENING` | Not fully locked   |
+| unknown                                     | null               |
+
+A restart never locks or unlocks. Opening the latch (`UnboltDoor`) isn't supported.
+
 # Switches
 
 For a complete overview of supported actions, see the documentation on [actions](actions.md).
@@ -346,7 +376,6 @@ The following device types are untested. Many of them can still successfully be 
 types can be done with the [set_attribute](actions.md#set_attribute) action and [on_attribute](actions.md#on_attribute)
 trigger.
 
-- [`door_lock`](generated/device_types.md#door_lock)
 - [`aggregator`](generated/device_types.md#aggregator)
 - [`power_source`](generated/device_types.md#power_source)
 - [`ota_requestor`](generated/device_types.md#ota_requestor)

@@ -2,10 +2,18 @@
 esphome:
   name: matter-runtime
   on_boot:
+    # Before Matter starts, so the lock already has a state by then.
+    - priority: 600
+      then:
+        - lock.template.publish:
+            id: test_lock
+            state: UNLOCKED
     # The first state of a template binary sensor doesn't call callbacks.
-    - binary_sensor.template.publish:
-        id: test_button
-        state: false
+    - priority: -100
+      then:
+        - binary_sensor.template.publish:
+            id: test_button
+            state: false
 
 esp32:
   toolchain: esp-idf
@@ -37,6 +45,23 @@ api:
         - globals.set:
             id: refuse_on
             value: !lambda "return refuse;"
+    - action: set_lock_refuse
+      variables:
+        refuse: bool
+      then:
+        - globals.set:
+            id: refuse_lock
+            value: !lambda "return refuse;"
+    - action: jam_lock
+      then:
+        - lock.template.publish:
+            id: test_lock
+            state: JAMMED
+    - action: start_locking
+      then:
+        - lock.template.publish:
+            id: test_lock
+            state: LOCKING
 
     - action: press_button
       variables:
@@ -72,6 +97,8 @@ matter:
       on_off_plug_in_unit: test_switch
     3:
       temperature_sensor: test_temperature
+    5:
+      door_lock: test_lock
     6:
       fan: test_fan
     8:
@@ -86,6 +113,9 @@ binary_sensor:
 
 globals:
   - id: refuse_on
+    type: bool
+    initial_value: "false"
+  - id: refuse_lock
     type: bool
     initial_value: "false"
 
@@ -153,6 +183,28 @@ switch:
     name: Test Boot Switch
     optimistic: true
     restore_mode: ALWAYS_ON
+
+# Not optimistic either.
+lock:
+  - platform: template
+    id: test_lock
+    name: Test Lock
+    lock_action:
+      - if:
+          condition:
+            lambda: "return !id(refuse_lock);"
+          then:
+            - logger.log: "lock_action run"
+            - lock.template.publish:
+                id: test_lock
+                state: LOCKED
+          else:
+            - logger.log: "lock refused"
+    unlock_action:
+      - logger.log: "unlock_action run"
+      - lock.template.publish:
+          id: test_lock
+          state: UNLOCKED
 
 sensor:
   - platform: template
