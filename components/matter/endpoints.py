@@ -439,6 +439,9 @@ class Endpoint:
             light_ = await cg.get_variable(device_config[CONF_LIGHT_ID])
             self._light_variables[device_type.name] = light_
             cg.add(var.register_light(light_, self._endpoint_id))
+        if CONF_SWITCH_ID in device_config:
+            switch_ = await cg.get_variable(device_config[CONF_SWITCH_ID])
+            cg.add(var.register_switch(switch_, self._endpoint_id))
 
         # Register extra features
         for enabled_feature in device_config.get(CONF_WITH_FEATURES, ()):

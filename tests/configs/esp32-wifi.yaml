@@ -32,6 +32,11 @@ matter:
     2:
       temperature_sensor:
         temperature: internal_temp
+    3:
+      on_off_plug_in_unit: relay
+    4:
+      on_off_light:
+        switch_id: relay
 
 binary_sensor:
   - id: button_up
@@ -74,3 +79,8 @@ binary_sensor:
 sensor:
   - platform: internal_temperature
     id: internal_temp
+
+switch:
+  - platform: gpio
+    pin: GPIO2
+    id: relay

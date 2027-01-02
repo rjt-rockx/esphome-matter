@@ -40,6 +40,28 @@ matter:
           - color_loop # Color loop is supported.
 ```
 
+# Plugs and relays
+
+`switch_id` synchronizes an ESPHome switch with [`on_off_plug_in_unit`](generated/device_types.md#on_off_plug_in_unit),
+[`mounted_on_off_control`](generated/device_types.md#mounted_on_off_control) (a relay that is wired in) or
+[`on_off_light`](generated/device_types.md#on_off_light) (a relay that switches a lamp).
+
+```yaml
+matter:
+  endpoints:
+    1:
+      on_off_plug_in_unit: relay # Short for `switch_id: relay`
+    2:
+      on_off_light:
+        switch_id: lamp_relay
+```
+
+If the switch doesn't follow a command from Matter within a second, for example because of an interlock, Matter goes back
+to showing the actual state of the switch.
+
+After a restart, the `restore_mode` of the switch decides whether it turns on. A Matter controller can override this by
+setting the `StartUpOnOff` attribute.
+
 # Switches
 
 For a complete overview of supported actions, see the documentation on [actions](actions.md).
@@ -291,7 +313,6 @@ trigger.
 - [`oven`](generated/device_types.md#oven)
 - [`laundry_dryer`](generated/device_types.md#laundry_dryer)
 - [`thread_border_router`](generated/device_types.md#thread_border_router)
-- [`on_off_plug_in_unit`](generated/device_types.md#on_off_plug_in_unit)
 - [`dimmable_plug_in_unit`](generated/device_types.md#dimmable_plug_in_unit)
 - [`mounted_on_off_control`](generated/device_types.md#mounted_on_off_control)
 - [`mounted_dimmable_load_control`](generated/device_types.md#mounted_dimmable_load_control)

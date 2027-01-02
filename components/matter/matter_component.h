@@ -8,6 +8,7 @@
 
 #include "entities/lights.h"
 #include "entities/sensors.h"
+#include "entities/switches.h"
 #include "matter_attributes.h"
 #include "matter_endpoints.h"
 
@@ -79,6 +80,9 @@ class MatterComponent : public Component {
 #ifdef USE_LIGHT
   void register_light(light::LightState *light, uint16_t endpoint_id);
 #endif  // USE_LIGHT
+#ifdef USE_SWITCH
+  void register_switch(switch_::Switch *sw, uint16_t endpoint_id);
+#endif  // USE_SWITCH
 #ifdef USE_SENSOR
   void register_sensor_attribute(sensor::Sensor *sensor, uint16_t endpoint_id, uint32_t cluster_id,
                                  uint32_t attribute_id, SensorValueConverter converter,
@@ -93,6 +97,7 @@ class MatterComponent : public Component {
   // Public wrapper around the protected Component scheduler; used by the
   // Matter-thread callbacks to hop onto the main loop (defer is thread-safe).
   void defer_to_main_loop(std::function<void()> &&f) { this->defer(std::move(f)); }
+  void run_later(uint32_t delay_ms, std::function<void()> &&f) { this->set_timeout(delay_ms, std::move(f)); }
 
  private:
   // Defined in matter_endpoints.cpp

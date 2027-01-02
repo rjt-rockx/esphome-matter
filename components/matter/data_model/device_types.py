@@ -4,7 +4,7 @@ import logging
 from pathlib import Path
 
 from esphome import automation
-from esphome.components import light
+from esphome.components import light, switch
 import esphome.config_validation as cv
 from esphome.const import CONF_LIGHT_ID
 
@@ -12,6 +12,7 @@ from ..const import (
     CONF_FIXED_ATTRIBUTES,
     CONF_MAX_LEVEL,
     CONF_MIN_LEVEL,
+    CONF_SWITCH_ID,
     CONF_WITH_FEATURES,
 )
 from ..util import maybe_empty
@@ -24,6 +25,10 @@ _LOGGER = logging.getLogger(__name__)
 
 # Features that esp-matter always enables when it creates the device type.
 ESP_MATTER_DEFAULT_FEATURES = {"room_air_conditioner": ("cooling",)}
+
+
+# Device types that do nothing else than turning something on and off.
+SWITCH_DEVICE_TYPES = ("on_off_plug_in_unit", "mounted_on_off_control")
 
 
 def _parse_cluster_include(cluster_id: int, data: dict) -> Cluster:
@@ -178,7 +183,11 @@ class DeviceType:
             schema[cv.Optional(CONF_FIXED_ATTRIBUTES)] = fixed_attributes
 
         # TODO: replace with something better
-        if self.name.endswith("light"):
+        if self.name == "on_off_light":
+            # A relay that switches a lamp is usually a switch in ESPHome.
+            schema[cv.Exclusive(CONF_LIGHT_ID, "entity")] = cv.use_id(light.LightState)
+            schema[cv.Exclusive(CONF_SWITCH_ID, "entity")] = cv.use_id(switch.Switch)
+        elif self.name.endswith("light"):
             schema[cv.Optional(CONF_LIGHT_ID)] = cv.use_id(light.LightState)
 
         if self.name.endswith("light") and any(
@@ -189,6 +198,11 @@ class DeviceType:
             level = FIXED_ATTRIBUTES["level_control"]["min_level"].validator
             schema[cv.Optional(CONF_MIN_LEVEL)] = level
             schema[cv.Optional(CONF_MAX_LEVEL)] = level
+
+        if self.name in SWITCH_DEVICE_TYPES:
+            schema[cv.Optional(CONF_SWITCH_ID)] = cv.use_id(switch.Switch)
+            # Allow the short form `on_off_plug_in_unit: switch_id`.
+            return automation.maybe_conf(CONF_SWITCH_ID, schema)
 
         # If a device type is a simple sensor with only a single sensor attribute, the config may be simplified from;
         #   temperature_sensor:
