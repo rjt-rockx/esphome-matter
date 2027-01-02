@@ -22,6 +22,8 @@ the component changes. UDP port 5540 and TCP port 6053 must be free.
 
 After a test run, the logs of the device and the controller are in `test-artifacts/runtime`.
 
+QEMU only emulates Ethernet. Wi-Fi, Thread and BLE have to be tested on hardware.
+
 ## Certification scripts
 
 `tools/qemu/certify.sh` runs three of Matter's certification scripts from connectedhomeip against the firmware. CI runs
@@ -41,5 +43,3 @@ sudo QEMU_DIR="$HOME/tools/qemu/x/qemu" tools/qemu/certify.sh ~/build-qemu/firmw
 
 Every script gets a factory-new device. A script only passes if all its tests pass and none are skipped. The logs are
 in `test-artifacts/certification`.
-
-QEMU only emulates Ethernet. Wi-Fi, Thread and BLE have to be tested on hardware.
