@@ -6,6 +6,8 @@
 #include "esphome/core/log.h"
 #include "lights.h"
 
+#include <app-common/zap-generated/callback.h>
+#include <app/clusters/color-control-server/color-control-server.h>
 #include <cmath>
 #include <esp_matter_cluster.h>
 #include <platform/CHIPDeviceLayer.h>
@@ -13,6 +15,8 @@
 static const char *const TAG = "matter";
 
 namespace esphome::matter {
+
+static constexpr uint32_t SCHEDULE_RETRY_MS = 50;
 
 namespace {
 
@@ -217,14 +221,21 @@ void MatterLightMapping::initialize() {
 }
 
 void MatterLightMapping::on_light_remote_values_update() {
-  if (this->synchronizing_from_matter_)
-    return;  // TODO: Fix this race-condition
-  this->push_state_to_matter();
+  if (!this->synchronizing_from_matter_)
+    this->push_state_to_matter();
 }
 
 // Pushes the whole state of the light to Matter. esp-matter "deduplicates"
 // attribute updates so it's okay to not check if the values are changed.
+//
+// Changes that Matter made before it got this state are older, so they are
+// ignored until finish_push_() runs. It's queued behind them.
 void MatterLightMapping::push_state_to_matter() {
+  if (this->push_pending_) {
+    this->push_again_ = true;
+    return;
+  }
+  this->push_pending_ = true;
   uint16_t eid = this->endpoint_id();
   bool has_level = this->capabilities_.has_level;
   const auto &values = this->light_->remote_values;
@@ -248,9 +259,18 @@ void MatterLightMapping::push_state_to_matter() {
   bool has_hue =
       has_color && this->capabilities_.has_hue_saturation &&
       conversion::to_matter::hue_saturation(values.get_red(), values.get_green(), values.get_blue(), hue, saturation);
-  chip::DeviceLayer::SystemLayer().ScheduleLambda([eid, has_level, has_color, has_color_temperature, has_hue, on, level,
-                                                   color_x, color_y, color_temperature, hue, saturation]() {
+  bool can_change_color = this->capabilities_.has_color || this->capabilities_.color_temperature_range.has_value();
+  CHIP_ERROR err = chip::DeviceLayer::SystemLayer().ScheduleLambda([this, eid, has_level, can_change_color, has_color,
+                                                                    has_color_temperature, has_hue, on, level, color_x,
+                                                                    color_y, color_temperature, hue, saturation]() {
     using namespace chip::app::Clusters;
+    // A transition would continue from the new values, and the one of the level
+    // even crashes if it's already past its target. The shutdown callback only
+    // stops the transition, and is the only function that does.
+    if (has_level)
+      MatterLevelControlClusterServerShutdownCallback(eid);
+    if (can_change_color)
+      ColorControlServer::Instance().stopAllColorTransitions(eid);
     esp_matter_attr_val_t on_val = esp_matter_bool(on);
     esp_matter::attribute::report(eid, OnOff::Id, OnOff::Attributes::OnOff::Id, &on_val);
     if (has_level) {
@@ -285,11 +305,26 @@ void MatterLightMapping::push_state_to_matter() {
       esp_matter::attribute::report(eid, ColorControl::Id, ColorControl::Attributes::EnhancedColorMode::Id,
                                     &color_mode_val);
     }
+    global_matter_component->defer_to_main_loop([this]() { this->finish_push_(); });
   });
+  if (err != CHIP_NO_ERROR) {
+    // The event queue of Matter is full.
+    ESP_LOGV(TAG, "Retrying light update of endpoint %u: %s", eid, err.AsString());
+    this->push_again_ = true;
+    global_matter_component->run_later(SCHEDULE_RETRY_MS, [this]() { this->finish_push_(); });
+  }
+}
+
+void MatterLightMapping::finish_push_() {
+  this->push_pending_ = false;
+  if (this->push_again_) {
+    this->push_again_ = false;
+    this->push_state_to_matter();
+  }
 }
 
 void MatterLightMapping::apply_on_off_(bool on) {
-  if (this->light_->remote_values.is_on() == on)
+  if (this->push_pending_ || this->light_->remote_values.is_on() == on)
     return;
   auto call = this->light_->make_call();
   call.set_state(on);
@@ -301,7 +336,7 @@ void MatterLightMapping::apply_on_off_(bool on) {
 
 void MatterLightMapping::apply_level_(uint8_t level) {
   float brightness = conversion::from_matter::brightness(level);
-  if (std::fabs(this->light_->remote_values.get_brightness() - brightness) < (0.5f / 254.0f)) {
+  if (this->push_pending_ || std::fabs(this->light_->remote_values.get_brightness() - brightness) < (0.5f / 254.0f)) {
     return;
   }
   auto call = this->light_->make_call();
@@ -313,7 +348,8 @@ void MatterLightMapping::apply_level_(uint8_t level) {
 }
 
 void MatterLightMapping::apply_color_temperature_(uint16_t color_temperature) {
-  if (std::fabs(this->light_->remote_values.get_color_temperature() - color_temperature) < 0.5f) {
+  if (this->push_pending_ ||
+      std::fabs(this->light_->remote_values.get_color_temperature() - color_temperature) < 0.5f) {
     return;
   }
   auto call = this->light_->make_call();
@@ -325,6 +361,8 @@ void MatterLightMapping::apply_color_temperature_(uint16_t color_temperature) {
 }
 
 void MatterLightMapping::apply_color_(uint16_t x, uint16_t y) {
+  if (this->push_pending_)
+    return;
   float red;
   float green;
   float blue;
@@ -341,6 +379,8 @@ void MatterLightMapping::apply_color_(uint16_t x, uint16_t y) {
 }
 
 void MatterLightMapping::apply_hue_saturation_(uint8_t hue, uint8_t saturation) {
+  if (this->push_pending_)
+    return;
   float red;
   float green;
   float blue;

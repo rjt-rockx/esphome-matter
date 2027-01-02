@@ -35,6 +35,7 @@ class MatterLightMapping : public MatterEndpointMappingBase, public light::Light
   void push_state_to_matter();
 
  protected:
+  void finish_push_();
   // Attribute callbacks
   void apply_on_off_(bool on);
   void apply_level_(uint8_t level);
@@ -46,6 +47,9 @@ class MatterLightMapping : public MatterEndpointMappingBase, public light::Light
   light::LightState *light_;
   MatterLightCapabilities capabilities_;
   bool synchronizing_from_matter_{false};
+  // Main loop
+  bool push_pending_{false};
+  bool push_again_{false};
   bool color_update_pending_{false};
   bool hue_update_pending_{false};
 };
