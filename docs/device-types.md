@@ -122,8 +122,8 @@ binary_sensor:
       - delayed_on_off: 20ms # Removes the bounces of the contact
 ```
 
-The binary sensor being on means that the button is pressed. The momentary switch features are enabled automatically, and
-the events are sent as follows:
+The binary sensor being on means that the button is pressed. The momentary switch features are enabled automatically,
+and the events are sent as follows:
 
 | What you do            | Events                                                                                                            |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -132,8 +132,8 @@ the events are sent as follows:
 | Hold for half a second | `InitialPress`, `LongPress`, and `LongRelease` when you let go                                                    |
 
 A press belongs to the previous one if it starts within 400 ms of its release, so `MultiPressComplete` follows 400 ms
-after the last release. Up to 3 presses are counted (`MultiPressMax`). After more presses, `MultiPressComplete` reports
-0. Only the first press of a sequence can become a long press. These times can't be changed.
+after the last release. Up to 3 presses are counted (`MultiPressMax`). After more presses, `MultiPressComplete`
+reports 0. Only the first press of a sequence can become a long press. These times can't be changed.
 
 A button that is already held while the device starts sends nothing.
 

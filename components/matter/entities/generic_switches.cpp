@@ -72,8 +72,7 @@ void MatterGenericSwitchMapping::on_state_(bool pressed) {
     if (generation != this->generation_)
       return;
     // A count of 0 tells that there were more presses than MultiPressMax.
-    this->emit_(Event::MULTI_PRESS_COMPLETE,
-                this->press_count_ > this->multi_press_max_ ? 0 : this->press_count_);
+    this->emit_(Event::MULTI_PRESS_COMPLETE, this->press_count_ > this->multi_press_max_ ? 0 : this->press_count_);
     this->press_count_ = 0;
   });
 }
