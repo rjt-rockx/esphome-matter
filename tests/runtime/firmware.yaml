@@ -32,6 +32,13 @@ api:
         - globals.set:
             id: refuse_on
             value: !lambda "return refuse;"
+    - action: set_cover_refuse
+      variables:
+        refuse: bool
+      then:
+        - globals.set:
+            id: cover_refuse
+            value: !lambda "return refuse;"
 
 network:
   enable_ipv6: true
@@ -49,11 +56,19 @@ matter:
       on_off_plug_in_unit: test_switch
     3:
       temperature_sensor: test_temperature
+    4:
+      window_covering: test_cover
 
 globals:
   - id: refuse_on
     type: bool
     initial_value: "false"
+  - id: cover_refuse
+    type: bool
+    initial_value: "false"
+  - id: cover_destination
+    type: float
+    initial_value: "1.0"
 
 output:
   - platform: template
@@ -97,3 +112,76 @@ sensor:
   - platform: template
     id: test_temperature
     name: Test Temperature
+
+# A cover that takes 5 s from end to end. It moves to cover_destination in steps.
+cover:
+  - platform: template
+    id: test_cover
+    name: Test Cover
+    has_position: true
+    restore_mode: NO_RESTORE
+    open_action:
+      - script.execute:
+          id: cover_command
+          destination: 1.0
+    close_action:
+      - script.execute:
+          id: cover_command
+          destination: 0.0
+    position_action:
+      - script.execute:
+          id: cover_command
+          destination: !lambda "return pos;"
+    stop_action:
+      - script.stop: move_cover
+      - cover.template.publish:
+          id: test_cover
+          current_operation: IDLE
+    tilt_action:
+      - if:
+          condition:
+            lambda: "return !id(cover_refuse);"
+          then:
+            - cover.template.publish:
+                id: test_cover
+                tilt: !lambda "return tilt;"
+
+script:
+  - id: cover_command
+    parameters:
+      destination: float
+    then:
+      - if:
+          condition:
+            lambda: "return !id(cover_refuse);"
+          then:
+            - logger.log:
+                format: "cover moves to %.2f"
+                args: [destination]
+            - globals.set:
+                id: cover_destination
+                value: !lambda "return destination;"
+            - script.execute: move_cover
+          else:
+            - logger.log: "cover command refused"
+  - id: move_cover
+    mode: restart
+    then:
+      - while:
+          condition:
+            lambda: "return std::abs(id(test_cover).position - id(cover_destination)) > 0.01f;"
+          then:
+            - lambda: |-
+                bool opening = id(cover_destination) > id(test_cover).position;
+                id(test_cover).current_operation =
+                    opening ? cover::COVER_OPERATION_OPENING : cover::COVER_OPERATION_CLOSING;
+                id(test_cover).publish_state();
+            - delay: 500ms
+            - lambda: |-
+                float left = id(cover_destination) - id(test_cover).position;
+                id(test_cover).position += clamp(left, -0.1f, 0.1f);
+                id(test_cover).publish_state();
+      - cover.template.publish:
+          id: test_cover
+          position: !lambda "return id(cover_destination);"
+          current_operation: IDLE
