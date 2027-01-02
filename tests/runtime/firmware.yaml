@@ -74,6 +74,8 @@ matter:
       temperature_sensor: test_temperature
     8:
       generic_switch: test_button
+    9:
+      on_off_plug_in_unit: test_boot_switch
 
 binary_sensor:
   - platform: template
@@ -122,6 +124,12 @@ switch:
       - switch.template.publish:
           id: test_switch
           state: false
+
+  - platform: template
+    id: test_boot_switch
+    name: Test Boot Switch
+    optimistic: true
+    restore_mode: ALWAYS_ON
 
 sensor:
   - platform: template
