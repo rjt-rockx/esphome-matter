@@ -382,6 +382,16 @@ class Matter:
             else ""
         )
 
+    def forget(self) -> None:
+        """Forget the device, so that `commission` pairs it again."""
+        self.stop()
+        if self.proc:
+            self._reader.join(15)
+        shutil.rmtree(self.state_dir, ignore_errors=True)
+        self.state_dir.mkdir()
+        self.node_id = self.proc = None
+        self._warm = False
+
     # -- requests ----------------------------------------------------------------------------------------------
     def request(self, op: str, timeout: float = 90, **fields: Any) -> Any:
         assert self.proc and self.proc.stdin, "call start() first"

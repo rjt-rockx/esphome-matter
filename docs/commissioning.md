@@ -75,6 +75,9 @@ A device can only be commissioned while its commissioning window is open. The wi
 fabric. To add the device to another Matter controller, you'd normally share it from a controller that it's already
 commissioned to. That re-opens the window with a temporary pairing code.
 
+When the last Matter controller removes the device, the window re-opens by itself with the normal
+[pairing code](#pairing-code). You can then commission the device again without restarting it.
+
 If that's not possible, for example because you lost access to the controller, you can open the window from ESPHome.
 Unlike a [factory reset](#matter-reset-button), this keeps the existing fabrics:
 
