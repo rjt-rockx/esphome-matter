@@ -6,6 +6,9 @@ Here is a list of all device types that are currently known to work and what fun
 configuration overview of every supported device type and its optional features, see
 [device_types.md](generated/device_types.md).
 
+If several endpoints have the same device type, each gets a tag with the name of its ESPHome entity, because Matter
+requires a way to tell them apart. An endpoint without an entity gets a number. Not every controller shows these tags.
+
 # Lights
 
 The Matter light device types are [`on_off_light`](generated/device_types.md#on_off_light),

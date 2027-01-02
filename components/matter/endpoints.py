@@ -1,4 +1,4 @@
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 import logging
 
@@ -8,7 +8,7 @@ from esphome.components.binary_sensor import BinarySensor
 from esphome.components.esp32 import add_idf_sdkconfig_option
 from esphome.config import Config
 import esphome.config_validation as cv
-from esphome.const import CONF_ID, CONF_LIGHT_ID, CONF_TRIGGER_ID
+from esphome.const import CONF_ID, CONF_LIGHT_ID, CONF_NAME, CONF_TRIGGER_ID
 from esphome.core import CORE, ID
 from esphome.types import ConfigType
 
@@ -132,9 +132,26 @@ class Endpoint:
             _ClusterConfig
         )
         self._device_types: list[DeviceType] = []
+        # Set by set_endpoint_tags()
+        self.label: str | None = None
+        self.number: int | None = None
         self._light_variables = {}
         self._cover_variables = {}
         self._fan_variables = {}
+
+    @property
+    def device_type_keys(self) -> list[str]:
+        return [key for key in self._config if key in DEVICE_TYPES_BY_CONF_KEY]
+
+    @property
+    def entity_ids(self) -> list[ID]:
+        """The ESPHome entities that are bound to the device types."""
+        return [
+            value
+            for key in self.device_type_keys
+            for conf_key, value in self._config[key].items()
+            if isinstance(value, ID) and conf_key != CONF_ID
+        ]
 
     @property
     def endpoint_id(self) -> int:
@@ -539,12 +556,18 @@ class Endpoint:
             f"esphome::matter::keep_state_after_restart({config_var});",
         ]
 
+        light = self._light_variables.get(device_type.name)
+        if light is not None and device_type.name != "on_off_light":
+            self.global_includes.add(
+                '#include "esphome/components/matter/matter_conversions.h"'
+            )
+            # Only used if Matter hasn't stored a level yet. Without it, the cluster starts at the minimum level.
+            lines.append(
+                f"{config_var}.level_control.current_level = nullable<uint8_t>("
+                f"esphome::matter::conversion::to_matter::brightness({light}->remote_values.get_brightness()));"
+            )
         if device_type.name in ("color_temperature_light", "extended_color_light"):
-            light = self._light_variables.get(device_type.name)
             if light is not None:
-                self.global_includes.add(
-                    '#include "esphome/components/matter/matter_conversions.h"'
-                )
                 traits_var = f"light_traits_{index}"
                 lines.extend(
                     (
@@ -696,6 +719,14 @@ class Endpoint:
                     self._make_add_feature_lines(cluster, feature, cluster_var)
                 )
 
+        if self.label is not None:
+            label = cg.safe_exp(self.label)
+            lines.append(
+                f"esphome::matter::set_label_tag(endpoint, {self.number}, {label});"
+            )
+        elif self.number is not None:
+            lines.append(f"esphome::matter::set_number_tag(endpoint, {self.number});")
+
         lines.extend(("return true;", "}"))
         return "\n".join(lines)
 
@@ -712,6 +743,41 @@ class Endpoint:
             if enabled_features.get(feature.name, False)
         ]
         return sorted(features, key=lambda feature: feature.bit)
+
+
+def _entity_name(config, entity_id: ID) -> str | None:
+    """Find the name of an entity in the ESPHome config."""
+    if isinstance(config, dict):
+        if config.get(CONF_ID) == entity_id:
+            return config.get(CONF_NAME)
+        config = config.values()
+    elif not isinstance(config, list):
+        return None
+    for value in config:
+        if name := _entity_name(value, entity_id):
+            return name
+    return None
+
+
+def set_endpoint_tags(endpoints: list[Endpoint], full_config: dict) -> None:
+    """Tag endpoints that share a device type, because Matter requires a way to tell them apart.
+
+    The tag holds the name of the ESPHome entity, which Home Assistant uses as the name of the endpoint.
+    """
+    device_types = Counter(
+        conf_key for endpoint in endpoints for conf_key in endpoint.device_type_keys
+    )
+    number = 0
+    for endpoint in endpoints:
+        if all(device_types[conf_key] < 2 for conf_key in endpoint.device_type_keys):
+            continue
+        number += 1
+        endpoint.number = number
+        for entity_id in endpoint.entity_ids:
+            if name := _entity_name(full_config, entity_id):
+                # Matter allows 64 bytes.
+                endpoint.label = name.encode()[:64].decode(errors="ignore")
+                break
 
 
 class EndpointRegistry:
@@ -781,10 +847,16 @@ async def register_endpoints(var, config: ConfigType):
         }
     )
 
-    for endpoint in CORE.data[CONF_MATTER][CONF_ENDPOINTS]:
+    endpoints = CORE.data[CONF_MATTER][CONF_ENDPOINTS]
+    set_endpoint_tags(list(endpoints), CORE.config)
+    for endpoint in endpoints:
         await endpoint.register(var)
         global_includes.update(endpoint.global_includes)
         enabled_sdkconfig_clusters.update(endpoint.enabled_sdkconfig_options)
+
+    # A device with Groups must have the Groupcast cluster on the root node, which esp-matter adds if this is enabled.
+    if "CONFIG_SUPPORT_GROUPS_CLUSTER" in enabled_sdkconfig_clusters:
+        enabled_sdkconfig_clusters.add("CONFIG_SUPPORT_GROUPCAST_CLUSTER")
 
     # Set sdkconfig options to compile the correct clusters.
     for cluster in CLUSTERS:
