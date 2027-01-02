@@ -26,6 +26,7 @@ CONF_VENDOR_NAME = "vendor_name"
 # Endpoint config options. The device type names are all derived from
 # device_types.json and don't have a CONF key configured here.
 CONF_CLUSTERS = "clusters"
+CONF_COVER_ID = "cover_id"
 CONF_FAN_ID = "fan_id"
 CONF_BINARY_SENSOR_ID = "binary_sensor_id"
 CONF_LOCK_ID = "lock_id"

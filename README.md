@@ -7,6 +7,7 @@ work and is merged regularly. The goal here is that the entities in an ESPHome c
 directly, without writing automations to keep both sides in sync. What this fork adds:
 
 - `switch_id` for [plugs and relays](docs/device-types.md#plugs-and-relays).
+- `cover_id` for [covers](docs/device-types.md#covers).
 - `fan_id` for [fans](docs/device-types.md#fans).
 - `binary_sensor_id` for [buttons](docs/device-types.md#generic_switch).
 - `lock_id` for [door locks](docs/device-types.md#door-locks).

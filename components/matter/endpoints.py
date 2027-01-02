@@ -31,6 +31,7 @@ from .data_model.conformance import (
     resolve_feature_requirements,
 )
 from .data_model.device_types import (
+    COVER_FEATURES,
     DEVICE_TYPES,
     DEVICE_TYPES_BY_CONF_KEY,
     DEVICE_TYPES_BY_ID,
@@ -132,6 +133,7 @@ class Endpoint:
         )
         self._device_types: list[DeviceType] = []
         self._light_variables = {}
+        self._cover_variables = {}
         self._fan_variables = {}
 
     @property
@@ -191,6 +193,7 @@ class Endpoint:
             for feature_name in (
                 *device_config.get(CONF_WITH_FEATURES, ()),
                 *ESP_MATTER_DEFAULT_FEATURES.get(config_key, ()),
+                *(COVER_FEATURES if CONF_COVER_ID in device_config else ()),
             ):
                 feature = cluster.get_feature(feature_name)
                 if feature is not None:
@@ -479,8 +482,18 @@ class Endpoint:
                 var.register_generic_switch(button, self._endpoint_id, MULTI_PRESS_MAX)
             )
 
+        # The cover mapping is created by the build callback, see _make_device_type_lines().
+        cover_features = ()
+        if CONF_COVER_ID in device_config:
+            cover_features = COVER_FEATURES
+            cover_ = await cg.get_variable(device_config[CONF_COVER_ID])
+            self._cover_variables[device_type.name] = cover_
+
         # Register extra features
-        for enabled_feature in device_config.get(CONF_WITH_FEATURES, ()):
+        for enabled_feature in (
+            *device_config.get(CONF_WITH_FEATURES, ()),
+            *cover_features,
+        ):
             for cluster in device_type.server_clusters:
                 if feature := cluster.get_feature(enabled_feature):
                     cluster_config = self._cluster_configs[cluster.conf_key]
@@ -570,6 +583,13 @@ class Endpoint:
                 lines.append(
                     f"{config_var}.{cluster.espm_namespace}.feature_flags = {flags};"
                 )
+
+        if cover := self._cover_variables.get(device_type.name):
+            # After the feature flags, because it adds tilt to them.
+            lines.append(
+                f"esphome::matter::global_matter_component->configure_cover({cover}, {self._endpoint_id}, "
+                f"{config_var}.window_covering);"
+            )
 
         lines.extend(
             (

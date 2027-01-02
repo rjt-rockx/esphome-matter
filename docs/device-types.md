@@ -116,6 +116,28 @@ Matter shows is the state that the lock publishes:
 
 A restart never locks or unlocks. Opening the latch (`UnboltDoor`) isn't supported.
 
+# Covers
+
+`cover_id` synchronizes an ESPHome cover with [`window_covering`](generated/device_types.md#window_covering).
+
+```yaml
+matter:
+  endpoints:
+    1:
+      window_covering: blind # Short for `cover_id: blind`
+```
+
+The features follow the cover, so `with_features` isn't needed. Lift is always there, and tilt is added if the cover
+supports it. A cover without position support only opens and closes: a controller that asks for a position in between
+gets the nearest end. A cover without stop support ignores `StopMotion`.
+
+Matter positions are percentages closed, ESPHome positions are fractions open: ESPHome's `position: 0.8` is 20% in Matter.
+
+ESPHome doesn't tell where a moving cover is going. If it wasn't moved by Matter, the Matter target is the end that it is
+moving towards until it stops. It also doesn't tell whether the lift or the tilt is moving, so a movement is reported as
+a lift movement. If a cover doesn't start moving within a second after a command from Matter, for example because it
+refuses it, Matter goes back to showing the actual position.
+
 # Switches
 
 For a complete overview of supported actions, see the documentation on [actions](actions.md).
@@ -412,7 +434,6 @@ trigger.
 - [`video_doorbell`](generated/device_types.md#video_doorbell)
 - [`chime`](generated/device_types.md#chime)
 - [`doorbell`](generated/device_types.md#doorbell)
-- [`window_covering`](generated/device_types.md#window_covering)
 - [`closure`](generated/device_types.md#closure)
 - [`closure_panel`](generated/device_types.md#closure_panel)
 - [`closure_controller`](generated/device_types.md#closure_controller)

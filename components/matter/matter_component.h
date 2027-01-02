@@ -6,6 +6,7 @@
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
 
+#include "entities/covers.h"
 #include "entities/fans.h"
 #include "entities/generic_switches.h"
 #include "entities/lights.h"
@@ -80,6 +81,11 @@ class MatterComponent : public Component {
   std::vector<MatterAttributeTriggerBase *> attribute_triggers_;
 
   // Register ESPHome entities
+#ifdef USE_COVER
+  // Called while the endpoint is built: the cluster config depends on the cover.
+  void configure_cover(cover::Cover *cover, uint16_t endpoint_id,
+                       esp_matter::cluster::window_covering::config_t &config);
+#endif  // USE_COVER
 #ifdef USE_MATTER_FAN
   void register_fan(fan::Fan *fan, uint16_t endpoint_id);
 #endif  // USE_MATTER_FAN
