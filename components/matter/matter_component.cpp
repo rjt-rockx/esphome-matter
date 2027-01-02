@@ -84,6 +84,23 @@ static const char *connectivity_change_to_string(chip::DeviceLayer::Connectivity
   }
 }
 
+// Without fabrics nothing can control the device or open the window, so let it
+// be commissioned again like after a restart.
+static void reopen_commissioning_window_without_fabrics() {
+  auto &server = chip::Server::GetInstance();
+  auto &window_manager = server.GetCommissioningWindowManager();
+  // The window is still open if commissioning failed and its fabric was reverted.
+  if (server.GetFabricTable().FabricCount() > 0 || window_manager.IsCommissioningWindowOpen())
+    return;
+
+  // Not over BLE, which is shut down after the first commissioning.
+  CHIP_ERROR err = window_manager.OpenBasicCommissioningWindow(window_manager.MaxCommissioningTimeout(),
+                                                               chip::CommissioningWindowAdvertisement::kDnssdOnly);
+  if (err != CHIP_NO_ERROR) {
+    ESP_LOGE(TAG, "Failed to reopen commissioning window: %" CHIP_ERROR_FORMAT, err.Format());
+  }
+}
+
 static void event_callback(const ChipDeviceEvent *event, intptr_t arg) {
   switch (event->Type) {
     case chip::DeviceLayer::DeviceEventType::kInterfaceIpAddressChanged: {
@@ -122,7 +139,7 @@ static void event_callback(const ChipDeviceEvent *event, intptr_t arg) {
     case chip::DeviceLayer::DeviceEventType::kFabricRemoved:
       ESP_LOGI(TAG_EVENT, "Fabric removed");
       global_matter_component->schedule_fabric_update();
-      // TODO: reopen commissioning window?
+      reopen_commissioning_window_without_fabrics();
       break;
     case chip::DeviceLayer::DeviceEventType::kFabricWillBeRemoved:
       ESP_LOGI(TAG_EVENT, "Fabric will be removed");
