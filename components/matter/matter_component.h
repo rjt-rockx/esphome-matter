@@ -6,6 +6,7 @@
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
 
+#include "entities/climates.h"
 #include "entities/lights.h"
 #include "entities/sensors.h"
 #include "entities/switches.h"
@@ -77,6 +78,9 @@ class MatterComponent : public Component {
   std::vector<MatterAttributeTriggerBase *> attribute_triggers_;
 
   // Register ESPHome entities
+#ifdef USE_CLIMATE
+  void register_climate(climate::Climate *climate, uint16_t endpoint_id);
+#endif  // USE_CLIMATE
 #ifdef USE_LIGHT
   void register_light(light::LightState *light, uint16_t endpoint_id);
 #endif  // USE_LIGHT

@@ -37,6 +37,8 @@ matter:
     4:
       on_off_light:
         switch_id: relay
+    5:
+      thermostat: heater
 
 binary_sensor:
   - id: button_up
@@ -79,6 +81,23 @@ binary_sensor:
 sensor:
   - platform: internal_temperature
     id: internal_temp
+
+climate:
+  - platform: thermostat
+    id: heater
+    name: Heater
+    sensor: internal_temp
+    default_preset: home
+    preset:
+      - name: home
+        default_target_temperature_low: 20 °C
+    min_heating_off_time: 60s
+    min_heating_run_time: 60s
+    min_idle_time: 30s
+    idle_action:
+      - switch.turn_off: relay
+    heat_action:
+      - switch.turn_on: relay
 
 switch:
   - platform: gpio

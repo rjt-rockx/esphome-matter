@@ -62,6 +62,44 @@ to showing the actual state of the switch.
 After a restart, the `restore_mode` of the switch decides whether it turns on. A Matter controller can override this by
 setting the `StartUpOnOff` attribute.
 
+# Thermostats
+
+`climate_id` synchronizes an ESPHome climate with [`thermostat`](generated/device_types.md#thermostat): the mode, the
+target temperature and the current temperature.
+
+```yaml
+matter:
+  endpoints:
+    1:
+      thermostat: my_climate # Short for `climate_id: my_climate`
+```
+
+The modes of the climate decide what the Matter thermostat offers, so don't set the `heating`, `cooling` and `auto_mode`
+features yourself. `heat` adds heating, `cool` adds cooling and `heat_cool` adds both, plus Matter's auto mode. The
+visual minimum and maximum temperature of the climate are the limits of the setpoints.
+
+A climate that heats, cools and has `auto` but no `heat_cool` also shows Matter's auto mode, but choosing it from Matter
+has no effect.
+
+| ESPHome                | Matter `SystemMode`                                         |
+| ---------------------- | ----------------------------------------------------------- |
+| `off`, `heat`, `cool`  | Off, Heat, Cool                                             |
+| `heat_cool`            | Auto                                                        |
+| `fan_only`, `dry`      | FanOnly, Dry                                                |
+| `auto` (no equivalent) | Auto if the climate heats and cools, otherwise Heat or Cool |
+
+Choosing the mode that Matter already shows changes nothing, so a climate in `auto` stays in `auto`.
+
+A climate with one target temperature shows it as both the heating and the cooling setpoint, and changing either one
+changes the target. With two targets, heating is the low and cooling the high one. Keeping them apart is left to the
+climate.
+
+Matter shows what the climate does: if it doesn't follow a command within a second, or changes it, Matter is corrected.
+After a restart the climate decides the mode and the setpoints, as configured in its restore options. A setpoint that the
+climate doesn't have yet keeps the value that Matter stored, because Matter setpoints can't be empty.
+
+Fan modes, presets and schedules aren't supported.
+
 # Switches
 
 For a complete overview of supported actions, see the documentation on [actions](actions.md).
@@ -325,7 +363,6 @@ trigger.
 - [`closure`](generated/device_types.md#closure)
 - [`closure_panel`](generated/device_types.md#closure_panel)
 - [`closure_controller`](generated/device_types.md#closure_controller)
-- [`thermostat`](generated/device_types.md#thermostat)
 - [`pump`](generated/device_types.md#pump)
 - [`pump_controller`](generated/device_types.md#pump_controller)
 - [`heat_pump`](generated/device_types.md#heat_pump)

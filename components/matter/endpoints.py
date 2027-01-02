@@ -129,6 +129,7 @@ class Endpoint:
         )
         self._device_types: list[DeviceType] = []
         self._light_variables = {}
+        self._climate_variables = {}
 
     @property
     def endpoint_id(self) -> int:
@@ -137,6 +138,9 @@ class Endpoint:
     @property
     def config(self) -> dict:
         return self._config
+
+    def _has_climate(self) -> bool:
+        return CONF_CLIMATE_ID in self._config.get("thermostat", {})
 
     def register_usage(self, cluster: Cluster, usage: Attribute | Event) -> None:
         self.usages.append((cluster, usage))
@@ -317,6 +321,9 @@ class Endpoint:
                         f"Matter endpoint {self._endpoint_id} selects conflicting "
                         f"features for cluster '{cluster.name}': {', '.join(selected)}"
                     )
+                # A bound climate decides between heating and cooling at boot.
+                if cluster.conf_key == "thermostat" and self._has_climate():
+                    continue
                 if len(selected) < choice.min and any(
                     feature.conformance.choice_applies(resulting_codes)
                     for feature in features
@@ -443,6 +450,11 @@ class Endpoint:
             switch_ = await cg.get_variable(device_config[CONF_SWITCH_ID])
             cg.add(var.register_switch(switch_, self._endpoint_id))
 
+        if CONF_CLIMATE_ID in device_config:
+            climate_ = await cg.get_variable(device_config[CONF_CLIMATE_ID])
+            self._climate_variables[device_type.name] = climate_
+            cg.add(var.register_climate(climate_, self._endpoint_id))
+
         # Register extra features
         for enabled_feature in device_config.get(CONF_WITH_FEATURES, ()):
             for cluster in device_type.server_clusters:
@@ -521,12 +533,25 @@ class Endpoint:
                     f"{config_var}.{cluster.espm_namespace}.feature_flags = {flags};"
                 )
 
+        climate_ = self._climate_variables.get(device_type.name)
+        if climate_ is not None:
+            lines.append(
+                f"esphome::matter::configure_thermostat({climate_}, {config_var}.thermostat);"
+            )
+
         lines.extend(
             (
                 f"if (esp_matter::endpoint::{device_type.namespace}::add(endpoint, &{config_var}) != ESP_OK)",
                 "  return false;",
             )
         )
+        if climate_ is not None:
+            lines.extend(
+                (
+                    f"if (!esphome::matter::add_thermostat_limits({climate_}, endpoint))",
+                    "  return false;",
+                )
+            )
         return lines
 
     async def _register_sensor_attribute(

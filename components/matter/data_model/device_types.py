@@ -4,11 +4,12 @@ import logging
 from pathlib import Path
 
 from esphome import automation
-from esphome.components import light, switch
+from esphome.components import climate, light, switch
 import esphome.config_validation as cv
 from esphome.const import CONF_LIGHT_ID
 
 from ..const import (
+    CONF_CLIMATE_ID,
     CONF_FIXED_ATTRIBUTES,
     CONF_MAX_LEVEL,
     CONF_MIN_LEVEL,
@@ -60,6 +61,18 @@ def _parse_cluster_include(cluster_id: int, data: dict) -> Cluster:
         server_locked=data.get("server_locked", False),
         client_locked=data.get("client_locked", False),
     )
+
+
+def _climate_decides_features(config):
+    decided = {"heating", "cooling", "auto_mode"}.intersection(
+        config.get(CONF_WITH_FEATURES, ())
+    )
+    if CONF_CLIMATE_ID in config and decided:
+        raise cv.Invalid(
+            f"The modes of the climate decide these features: {', '.join(sorted(decided))}",
+            path=[CONF_WITH_FEATURES],
+        )
+    return config
 
 
 def _move_to_fixed_attributes(config):
@@ -204,6 +217,11 @@ class DeviceType:
             # Allow the short form `on_off_plug_in_unit: switch_id`.
             return automation.maybe_conf(CONF_SWITCH_ID, schema)
 
+        if self.name == "thermostat":
+            schema[cv.Optional(CONF_CLIMATE_ID)] = cv.use_id(climate.Climate)
+            # Allow the short form `thermostat: climate_id`.
+            return automation.maybe_conf(CONF_CLIMATE_ID, schema)
+
         # If a device type is a simple sensor with only a single sensor attribute, the config may be simplified from;
         #   temperature_sensor:
         #     temperature: sensor_id
@@ -217,7 +235,11 @@ class DeviceType:
 
     def schema(self):
         # TODO: only maybe_empty if there are no clusters or features for which a mandatory choice must be made.
-        return cv.All(maybe_empty(self._schema()), _move_to_fixed_attributes)
+        return cv.All(
+            maybe_empty(self._schema()),
+            _move_to_fixed_attributes,
+            _climate_decides_features,
+        )
 
 
 # class ElectricalSensor(DeviceType):
