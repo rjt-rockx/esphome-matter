@@ -93,6 +93,25 @@ def test_light(node, api):
     assert node.wait_report(LIGHT, "OnOff", "OnOff", False, since=mark, timeout=REPORT)
 
 
+def test_light_transition(node, api):
+    """A transition has to keep up: writing the level to flash on every step made it many times too slow."""
+    api.light("test_light", state=True, brightness=1.0)
+    assert node.wait_report(LIGHT, "LevelControl", "CurrentLevel", 254, timeout=REPORT)
+    time.sleep(QUIET)
+    node.invoke(
+        LIGHT,
+        "LevelControl",
+        "MoveToLevel",
+        {"level": 100, "transitionTime": 30, "optionsMask": {}, "optionsOverride": {}},
+    )
+    # 154 steps in 3 s. Leaves room for a loaded machine, but not for a flash write per step.
+    assert api.wait_state(
+        "test_light", lambda s: abs(s.brightness - 100 / 254) < 0.002, timeout=20
+    )
+    assert node.read(LIGHT, "LevelControl", "CurrentLevel") == 100
+    api.light("test_light", state=False)
+
+
 def test_sensor_burst(node, api, device):
     """The last one of many quick updates has to arrive."""
     log = device.log_mark()
