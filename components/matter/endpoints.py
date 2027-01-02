@@ -740,7 +740,9 @@ class Endpoint:
 
         if self.label is not None:
             label = cg.safe_exp(self.label)
-            lines.append(f"esphome::matter::set_label_tag(endpoint, {label});")
+            lines.append(
+                f"esphome::matter::set_label_tag(endpoint, {self.number}, {label});"
+            )
         elif self.number is not None:
             lines.append(f"esphome::matter::set_number_tag(endpoint, {self.number});")
 
@@ -788,14 +790,13 @@ def set_endpoint_tags(endpoints: list[Endpoint], full_config: dict) -> None:
     for endpoint in endpoints:
         if all(device_types[conf_key] < 2 for conf_key in endpoint.device_type_keys):
             continue
+        number += 1
+        endpoint.number = number
         for entity_id in endpoint.entity_ids:
             if name := _entity_name(full_config, entity_id):
                 # Matter allows 64 bytes.
                 endpoint.label = name.encode()[:64].decode(errors="ignore")
                 break
-        else:
-            number += 1
-            endpoint.number = number
 
 
 class EndpointRegistry:

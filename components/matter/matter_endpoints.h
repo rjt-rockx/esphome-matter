@@ -55,10 +55,13 @@ inline void set_tag(esp_matter::endpoint_t *endpoint, const chip::app::DataModel
   esp_matter::endpoint::set_semantic_tags(endpoint, &tag, 1);
 }
 
-// The label isn't copied. A tag with free text must be one of the manufacturer.
-inline void set_label_tag(esp_matter::endpoint_t *endpoint, const char *label) {
+// The label isn't copied. A tag with free text must be one of the manufacturer,
+// who also decides what the namespace and the number mean.
+inline void set_label_tag(esp_matter::endpoint_t *endpoint, uint8_t number, const char *label) {
   chip::app::DataModel::Provider::SemanticTag tag;
   tag.mfgCode.SetNonNull(static_cast<chip::VendorId>(CHIP_DEVICE_CONFIG_DEVICE_VENDOR_ID));
+  tag.namespaceID = 1;  // The certification tests don't accept 0
+  tag.tag = number;
   tag.label.Emplace(chip::CharSpan::fromCharString(label));
   set_tag(endpoint, tag);
 }

@@ -31,9 +31,9 @@ def test_tags():
     assert tags(
         {1: plug("a"), 2: plug("b"), 3: plug(), 4: temperature}, full_config
     ) == {
-        1: ("Desk Lamp", None),
-        2: ("é" * 32, None),  # 64 bytes
-        3: (None, 1),
+        1: ("Desk Lamp", 1),
+        2: ("é" * 32, 2),  # 64 bytes
+        3: (None, 3),
         4: (None, None),
     }
-    assert tags({1: temperature, 2: temperature}, full_config)[1] == ("Room", None)
+    assert tags({1: temperature, 2: temperature}, full_config)[1] == ("Room", 1)
