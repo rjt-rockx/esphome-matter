@@ -1,6 +1,7 @@
 name: Runtime tests
 
-# Runs the firmware in QEMU and esp-emu, see docs/dev/runtime-tests.md.
+# Runs the firmware in QEMU and esp-emu, see docs/dev/runtime-tests.md. The certification scripts run in the QEMU job,
+# because they need the image that the tests build.
 on:
   push:
     branches:
@@ -42,6 +43,7 @@ jobs:
       RUNTIME_TARGET: ${{ matrix.target }}
       ESP_EMU_DIR: ${{ github.workspace }}/.cache/esp-emu
       RUNTIME_BUILD_DIR: ${{ github.workspace }}/.cache/build
+      RUNTIME_CACHE: ${{ github.workspace }}/.cache/images
       QEMU_DIR: ${{ github.workspace }}/.cache/qemu/x/qemu
       CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
       CCACHE_COMPILERCHECK: content
@@ -59,7 +61,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ccache libslirp0 libglib2.0-0 libsdl2-2.0-0 libpixman-1-0
+          sudo apt-get install -y --no-install-recommends ccache dnsmasq-base libslirp0 libglib2.0-0 libsdl2-2.0-0 libpixman-1-0
           python -m venv .venv
           .venv/bin/python -m pip install esphome==2026.12.3 pytest
           npm ci --prefix tools/harness
@@ -92,6 +94,11 @@ jobs:
 
       - name: Run tests
         run: .venv/bin/python -m pytest tests/runtime -v --color=yes
+
+      - name: Run certification scripts
+        # Also after a test failure, as long as there is an image.
+        if: matrix.target == 'qemu' && (success() || failure())
+        run: sudo QEMU_DIR="$QEMU_DIR" tools/qemu/certify.sh .cache/images/firmware-*/flash.bin
 
       - name: Upload logs
         if: always()

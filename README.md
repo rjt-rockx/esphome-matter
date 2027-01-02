@@ -14,7 +14,7 @@ directly, without writing automations to keep both sides in sync. What this fork
 - `climate_id` for [thermostats](docs/device-types.md#thermostats).
 - [Tests that run the firmware](docs/dev/runtime-tests.md) in QEMU with a Matter controller and the ESPHome API.
 
-> This project is still in early development. The additions of this fork have only been tested in QEMU, not on hardware.
+> This project is still in early development. The additions of this fork have only been tested in emulators, not on hardware.
 
 # Supported Hardware
 

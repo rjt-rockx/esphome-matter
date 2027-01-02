@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-LIGHT, SWITCH, TEMPERATURE = 1, 2, 3  # endpoints of firmware.yaml
+LIGHT, SWITCH, TEMPERATURE = 1, 2, 3  # endpoints of common.yaml
 
 REPORT = (
     6  # Seconds until a change has to be visible on the other side. Emulation is slow.

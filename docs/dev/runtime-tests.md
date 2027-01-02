@@ -42,3 +42,25 @@ Over QEMU, this adds the RISC-V build that most boards use, ESP-IDF's Wi-Fi driv
 Wi-Fi stack and mDNS with ESPHome. It doesn't prove anything about the radio (range, loss, retries, power save), about
 timing, or about coexistence with BLE or Thread. It also doesn't cover commissioning over BLE, mDNS discovery or IPv6,
 since the controller connects to a given IPv4 address. Thread, BLE and the rest have to be tested on hardware.
+
+esp-emu relays the mDNS of the device, so it may be visible on your network while the tests run.
+
+## Certification scripts
+
+`tools/qemu/certify.sh` runs three of Matter's certification scripts from connectedhomeip against the firmware. CI runs
+it after the runtime tests in QEMU, on the same image.
+
+- `TC_DeviceBasicComposition`: the structure of the data model, such as descriptors, tags and global attributes.
+- `TC_DeviceConformance`: whether endpoints have the clusters, features and elements that their device types require.
+- `TC_DefaultWarnings`: values that were left at their defaults.
+
+It needs Linux, root, Docker, iproute2 and dnsmasq (`sudo apt-get install iproute2 dnsmasq-base`), and IPv6 enabled in
+the kernel. While it runs, it adds the network interface `matter-cert` with the subnet `192.168.5.0/24`.
+
+```sh
+PATH=$PWD/.venv/bin:$PATH tools/qemu/run.sh build    # the image of the runtime tests
+sudo QEMU_DIR="$HOME/tools/qemu/x/qemu" tools/qemu/certify.sh ~/build-qemu/firmware/flash.bin
+```
+
+Every script gets a factory-new device. A script only passes if all its tests pass and none are skipped. The logs are
+in `test-artifacts/certification`.
