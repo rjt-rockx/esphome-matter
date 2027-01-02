@@ -25,6 +25,13 @@ api:
         - sensor.template.publish:
             id: test_temperature
             state: !lambda "return value;"
+    - action: set_room_temperature
+      variables:
+        value: float
+      then:
+        - sensor.template.publish:
+            id: room_temperature
+            state: !lambda "return value;"
     - action: set_refuse
       variables:
         refuse: bool
@@ -49,6 +56,8 @@ matter:
       on_off_plug_in_unit: test_switch
     3:
       temperature_sensor: test_temperature
+    7:
+      thermostat: test_thermostat
 
 globals:
   - id: refuse_on
@@ -97,3 +106,35 @@ sensor:
   - platform: template
     id: test_temperature
     name: Test Temperature
+  - platform: template
+    id: room_temperature
+
+climate:
+  - platform: thermostat
+    id: test_thermostat
+    name: Test Thermostat
+    sensor: room_temperature
+    on_boot_restore_from: memory
+    default_preset: home
+    preset:
+      - name: home
+        default_target_temperature_low: 19 °C
+        default_target_temperature_high: 25 °C
+        mode: "off"
+    visual:
+      min_temperature: 10 °C
+      max_temperature: 30 °C
+    min_heating_off_time: 0s
+    min_heating_run_time: 0s
+    min_cooling_off_time: 0s
+    min_cooling_run_time: 0s
+    min_idle_time: 0s
+    idle_action:
+      - lambda: ""
+    heat_action:
+      - lambda: ""
+    cool_action:
+      - lambda: ""
+    auto_mode:
+      - lambda: ""
+    heat_cool_mode: true
