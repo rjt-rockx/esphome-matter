@@ -101,6 +101,46 @@ switch:
 This one is completely different from the other switch clusters. It doesn't support binding and works by sending events
 instead of commands.
 
+Give it a binary sensor to turn a push button into a Matter button:
+
+```yaml
+matter:
+  endpoints:
+    1:
+      generic_switch: wall_button # Short for `binary_sensor_id: wall_button`
+
+binary_sensor:
+  - platform: gpio
+    id: wall_button
+    pin:
+      number: GPIO3
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms # Removes the bounces of the contact
+```
+
+The binary sensor being on means that the button is pressed. The momentary switch features are enabled automatically,
+and the events are sent as follows:
+
+| What you do            | Events                                                                                                            |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Press                  | `InitialPress`, `ShortRelease`, `MultiPressComplete` (1)                                                          |
+| Double press           | `InitialPress`, `ShortRelease`, `InitialPress`, `MultiPressOngoing` (2), `ShortRelease`, `MultiPressComplete` (2) |
+| Hold for half a second | `InitialPress`, `LongPress`, and `LongRelease` when you let go                                                    |
+
+A press belongs to the previous one if it starts within 400 ms of its release, so `MultiPressComplete` follows 400 ms
+after the last release. Up to 3 presses are counted (`MultiPressMax`). After more presses, `MultiPressComplete`
+reports 0. Only the first press of a sequence can become a long press. These times can't be changed.
+
+A button that is already held while the device starts sends nothing.
+
+#### Without a binary sensor
+
+You can also send the events yourself, for example for a latching switch.
+
 ```yaml
 matter:
   endpoints:
@@ -284,7 +324,6 @@ trigger.
 
 - [`door_lock`](generated/device_types.md#door_lock)
 - [`aggregator`](generated/device_types.md#aggregator)
-- [`generic_switch`](generated/device_types.md#generic_switch)
 - [`power_source`](generated/device_types.md#power_source)
 - [`ota_requestor`](generated/device_types.md#ota_requestor)
 - [`bridged_node`](generated/device_types.md#bridged_node)
