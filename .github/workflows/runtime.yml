@@ -1,6 +1,6 @@
 name: Runtime tests
 
-# Runs the firmware in QEMU, see docs/dev/runtime-tests.md.
+# Runs the firmware in QEMU and esp-emu, see docs/dev/runtime-tests.md.
 on:
   push:
     branches:
@@ -9,6 +9,7 @@ on:
       - "components/**"
       - "tests/runtime/**"
       - "tools/harness/**"
+      - "tools/esp-emu/**"
       - "tools/qemu/**"
       - ".github/workflows/runtime.yml"
   pull_request:
@@ -26,10 +27,20 @@ env:
 
 jobs:
   runtime:
-    name: Run firmware in QEMU
+    name: Run firmware in ${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: qemu
+            name: QEMU
+          - target: esp32c6
+            name: esp-emu (ESP32-C6, Wi-Fi)
     env:
+      RUNTIME_TARGET: ${{ matrix.target }}
+      ESP_EMU_DIR: ${{ github.workspace }}/.cache/esp-emu
       RUNTIME_BUILD_DIR: ${{ github.workspace }}/.cache/build
       QEMU_DIR: ${{ github.workspace }}/.cache/qemu/x/qemu
       CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
@@ -54,10 +65,18 @@ jobs:
           npm ci --prefix tools/harness
 
       - name: Cache QEMU
+        if: matrix.target == 'qemu'
         uses: actions/cache@v6
         with:
           path: .cache/qemu
           key: qemu-${{ runner.os }}-${{ env.QEMU_TAG }}
+      - name: Cache esp-emu
+        if: matrix.target == 'esp32c6'
+        uses: actions/cache@v6
+        with:
+          path: .cache/esp-emu
+          # The version and checksum are in the script.
+          key: esp-emu-${{ runner.os }}-${{ hashFiles('tools/esp-emu/run.sh') }}
       - name: Cache ESP-IDF
         uses: actions/cache@v6
         with:
@@ -68,8 +87,8 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache/ccache
-          key: ${{ runner.os }}-ccache-runtime-${{ github.run_id }}
-          restore-keys: ${{ runner.os }}-ccache-runtime-
+          key: ${{ runner.os }}-ccache-runtime-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: ${{ runner.os }}-ccache-runtime-${{ matrix.target }}-
 
       - name: Run tests
         run: .venv/bin/python -m pytest tests/runtime -v --color=yes
@@ -78,5 +97,5 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: runtime-logs
-          path: test-artifacts/runtime/
+          name: runtime-logs-${{ matrix.target }}
+          path: test-artifacts/
