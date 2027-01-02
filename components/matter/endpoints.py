@@ -747,6 +747,10 @@ async def register_endpoints(var, config: ConfigType):
         global_includes.update(endpoint.global_includes)
         enabled_sdkconfig_clusters.update(endpoint.enabled_sdkconfig_options)
 
+    # A device with Groups must have the Groupcast cluster on the root node, which esp-matter adds if this is enabled.
+    if "CONFIG_SUPPORT_GROUPS_CLUSTER" in enabled_sdkconfig_clusters:
+        enabled_sdkconfig_clusters.add("CONFIG_SUPPORT_GROUPCAST_CLUSTER")
+
     # Set sdkconfig options to compile the correct clusters.
     for cluster in CLUSTERS:
         sdkconfig_option = cluster.sdkconfig_option
