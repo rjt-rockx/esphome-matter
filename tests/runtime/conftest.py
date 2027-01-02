@@ -144,13 +144,16 @@ class QemuDevice:
         # Only the last line is the command; run.sh may print progress before it.
         lines = [line for line in out.stdout.splitlines() if line.strip()]
         cmd = shlex.split(lines[-1]) if lines else []
-        self._log = open(self.log_path, "wb")  # noqa: SIM115 - closed in stop()
+        since = self.log_mark() if self.boot_seconds else 0
+        self._log = open(  # noqa: SIM115 - closed in stop()
+            self.log_path, "ab" if self.boot_seconds else "wb"
+        )
         t0 = time.monotonic()
         self.proc = subprocess.Popen(
             cmd, stdout=self._log, stderr=subprocess.STDOUT, start_new_session=True
         )
         while time.monotonic() - t0 < timeout:
-            if "Server ready!" in self.log_text():
+            if "Server ready!" in self.log_text(since):
                 self.boot_seconds = time.monotonic() - t0
                 return
             if self.proc.poll() is not None:
@@ -164,7 +167,16 @@ class QemuDevice:
             pytrace=False,
         )
 
+    def restart(self) -> None:
+        """Power cycle. The flash, and thus everything that Matter stored, is kept."""
+        self._kill()
+        self.boot()
+
     def stop(self) -> None:
+        self._kill()
+        shutil.rmtree(self.run_dir, ignore_errors=True)
+
+    def _kill(self) -> None:
         if self.proc and self.proc.poll() is None:
             try:
                 os.killpg(self.proc.pid, signal.SIGTERM)
@@ -176,7 +188,6 @@ class QemuDevice:
                     pass
         if getattr(self, "_log", None):
             self._log.close()
-        shutil.rmtree(self.run_dir, ignore_errors=True)
 
     # -- UART log ---------------------------------------------------------------------------------------------
     def log_text(self, since: int = 0) -> str:
@@ -523,6 +534,15 @@ class Api:
         raise RuntimeError(
             f"could not connect to the ESPHome API on port {API_PORT}: {last!r}"
         )
+
+    def reconnect(self) -> None:
+        """Connect again after the device restarted, and forget the states from before."""
+        with contextlib.suppress(Exception):
+            self._run(self._cli.disconnect(force=True), 10)
+        self._cli = self._run(self._make_client())
+        with self._cond:
+            self._states.clear()
+        self.connect()
 
     async def _subscribe(self) -> None:
         def on_state(state) -> None:
