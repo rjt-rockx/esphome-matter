@@ -98,12 +98,13 @@ SystemMode to_system_mode(climate::ClimateMode mode, const Capabilities &can) {
   }
 }
 
-std::optional<climate::ClimateMode> to_climate_mode(uint8_t system_mode) {
+std::optional<climate::ClimateMode> to_climate_mode(uint8_t system_mode, const climate::ClimateTraits &traits) {
   switch (static_cast<SystemMode>(system_mode)) {
     case SystemMode::kOff:
       return climate::CLIMATE_MODE_OFF;
     case SystemMode::kAuto:
-      return climate::CLIMATE_MODE_HEAT_COOL;
+      return traits.supports_mode(climate::CLIMATE_MODE_HEAT_COOL) ? climate::CLIMATE_MODE_HEAT_COOL
+                                                                   : climate::CLIMATE_MODE_AUTO;
     case SystemMode::kCool:
       return climate::CLIMATE_MODE_COOL;
     case SystemMode::kHeat:
@@ -175,6 +176,8 @@ MatterClimateMapping::MatterClimateMapping(climate::Climate *climate, uint16_t e
 void MatterClimateMapping::initialize() {
   global_matter_component->register_attribute_callback(
       this->endpoint_id(), Thermostat::Id, attributes::SystemMode::Id, [this](const esp_matter_attr_val_t &value) {
+        if (this->reporting_)
+          return;
         uint8_t mode = value.val.u8;
         global_matter_component->defer_to_main_loop([this, mode]() { this->apply_mode_(mode); });
       });
@@ -182,6 +185,8 @@ void MatterClimateMapping::initialize() {
     uint32_t attribute_id = cooling ? attributes::OccupiedCoolingSetpoint::Id : attributes::OccupiedHeatingSetpoint::Id;
     global_matter_component->register_attribute_callback(
         this->endpoint_id(), Thermostat::Id, attribute_id, [this, cooling](const esp_matter_attr_val_t &value) {
+          if (this->reporting_)
+            return;
           int16_t setpoint = value.val.i16;
           global_matter_component->defer_to_main_loop(
               [this, cooling, setpoint]() { this->apply_setpoint_(cooling, setpoint); });
@@ -193,11 +198,12 @@ void MatterClimateMapping::initialize() {
 }
 
 void MatterClimateMapping::apply_mode_(uint8_t system_mode) {
-  Capabilities can = capabilities(this->climate_->get_traits());
+  auto traits = this->climate_->get_traits();
+  Capabilities can = capabilities(traits);
   // Several ESPHome modes can look the same in Matter. Keep the current one.
   if (chip::to_underlying(to_system_mode(this->climate_->mode, can)) == system_mode)
     return;
-  auto mode = to_climate_mode(system_mode);
+  auto mode = to_climate_mode(system_mode, traits);
   if (mode.has_value())
     this->climate_->make_call().set_mode(*mode).perform();
   this->correct_later_();
@@ -273,6 +279,9 @@ void MatterClimateMapping::write_attributes(intptr_t context) {
     }
   }
 
+  // Changing one setpoint can make the cluster move the other one, which isn't
+  // a command.
+  mapping->reporting_ = true;
   auto traits = mapping->climate_->get_traits();
   Capabilities can = capabilities(traits);
   // Stored by Matter, so it is wrong after the modes of the climate changed.
@@ -286,6 +295,7 @@ void MatterClimateMapping::write_attributes(intptr_t context) {
   if (can.cooling && !std::isnan(cooling))
     mapping->write_attribute_(attributes::OccupiedCoolingSetpoint::Id, esp_matter_int16(to_centi(cooling)));
   mapping->write_attribute_(attributes::LocalTemperature::Id, conversion::temperature(mapping->local_temperature_));
+  mapping->reporting_ = false;
 }
 
 void MatterClimateMapping::write_attribute_(uint32_t attribute_id, esp_matter_attr_val_t value) {

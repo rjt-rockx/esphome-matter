@@ -46,7 +46,9 @@ class MatterClimateMapping : public MatterEndpointMappingBase {
   std::atomic<float> cooling_{NAN};
   std::atomic<float> local_temperature_{NAN};
   std::atomic<bool> write_scheduled_{false};
+  // Matter thread
   bool bounds_removed_{false};
+  bool reporting_{false};
 };
 
 }  // namespace esphome::matter

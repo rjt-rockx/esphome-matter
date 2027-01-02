@@ -130,6 +130,17 @@ def test_setpoints_from_esphome(node, api, heating):
     wait(node, COOLING, 2700, mark)
 
 
+def test_both_setpoints_jump(node, api, heating):
+    """Matter moves the old cooling setpoint out of the way, which must not reach the climate."""
+    command(api, target_temperature_low=15.0, target_temperature_high=17.0)
+    time.sleep(QUIET)
+    command(api, target_temperature_low=26.0, target_temperature_high=29.0)
+    time.sleep(QUIET)
+    state = api.state("test_thermostat")
+    assert (state.target_temperature_low, state.target_temperature_high) == (26, 29)
+    assert (read(node, HEATING), read(node, COOLING)) == (2600, 2900)
+
+
 def test_crossing_setpoints(node, api, heating):
     """The climate keeps its setpoints apart in heat_cool, Matter shows the result."""
     command(api, mode=HEAT_COOL_ESPHOME)

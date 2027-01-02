@@ -78,8 +78,7 @@ The modes of the climate decide what the Matter thermostat offers, so don't set 
 features yourself. `heat` adds heating, `cool` adds cooling and `heat_cool` adds both, plus Matter's auto mode. The
 visual minimum and maximum temperature of the climate are the limits of the setpoints.
 
-A climate that heats, cools and has `auto` but no `heat_cool` also shows Matter's auto mode, but choosing it from Matter
-has no effect.
+A climate that heats, cools and has `auto` but no `heat_cool` uses `auto` as Matter's auto mode.
 
 | ESPHome                | Matter `SystemMode`                                         |
 | ---------------------- | ----------------------------------------------------------- |
