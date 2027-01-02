@@ -1,6 +1,9 @@
-Matter devices are controlled through clusters. A cluster groups related behavior, and commands are the operations sent to that cluster. For example, the OnOff cluster has commands such as `on`, `off`, and `toggle`, while the LevelControl cluster has commands for dimming.
+Matter devices are controlled through clusters. A cluster groups related behavior, and commands are the operations sent
+to that cluster. For example, the OnOff cluster has commands such as `on`, `off`, and `toggle`, while the LevelControl
+cluster has commands for dimming.
 
-Before a command can be sent, a client device (for example a button) must be [bound](./binding.md) to a server device (for example a light).
+Before a command can be sent, a client device (for example a button) must be [bound](./binding.md) to a server device
+(for example a light).
 
 Commands can use a complete Matter command path:
 
@@ -18,7 +21,8 @@ matter.send_command:
   command: toggle
 ```
 
-First define a device type that supports binding and give it an `id`:
+First define the endpoint that sends the commands and give it an `id`. This can be any device type, because the
+[Binding cluster](./binding.md) is automatically added when it's needed:
 
 ```yaml
 matter:
@@ -29,7 +33,8 @@ matter:
       dimmer_switch:
 ```
 
-After the endpoint has been bound in your Matter controller, automations can call the command actions that are listed below using that endpoint id:
+After the endpoint has been bound in your Matter controller, automations can call the command actions that are listed
+below using that endpoint id:
 
 ```yaml
 binary_sensor:
@@ -40,39 +45,49 @@ binary_sensor:
 
 ### Units
 
-Internally command fields are integers and Matter defines the meaning of each field. For example, the transition time for move and step commands is measured in multiples of 100ms. So a value of 15 means 1.5s. All command fields support raw integer values, but it's recommended to specify the unit. This way, the unit is automatically converted to the correct Matter value.
+Internally command fields are integers and Matter defines the meaning of each field. For example, the transition time
+for move and step commands is measured in multiples of 100ms. So a value of 15 means 1.5s. All command fields support
+raw integer values, but it's recommended to specify the unit. This way, the unit is automatically converted to the
+correct Matter value.
 
-Light levels are divided into 254 steps and a percentage value is rounded to the nearest step. For rates, the `%/s` unit can be used.
+Light levels are divided into 254 steps and a percentage value is rounded to the nearest step. For rates, the `%/s` unit
+can be used.
 
-Some fields have a distinct set of accepted values. For example the `step_mode` of the `level_control.step` can be 0 or 1 meaning `up` or `down`. In the commands below, the supported string values are shown in the comment behind the field name. These strings are automatically converted to the correct integer value.
+Some fields have a distinct set of accepted values. For example the `step_mode` of the `level_control.step` can be 0 or
+1 meaning `up` or `down`. In the commands below, the supported string values are shown in the comment behind the field
+name. These strings are automatically converted to the correct integer value.
 
-So for example the following two actions are equivalent:
+So for example the following two commands are equivalent:
 
 ```yaml
-- matter.send_command:
-    path: some_endpoint.level_control.step
-    arguments:
-      step_mode: down
-      step_size: 50%
-      transition_time: 1.5s
+matter.send_command:
+  path: some_endpoint.level_control.step
+  arguments:
+    step_mode: down
+    step_size: 50%
+    transition_time: 1.5s
 
-- matter.send_command:
-    path: some_endpoint.level_control.step
-    arguments:
-      step_mode: 1
-      step_size: 127
-      transition_time: 15
+matter.send_command:
+  path: some_endpoint.level_control.step
+  arguments:
+    step_mode: 1
+    step_size: 127
+    transition_time: 15
 ```
 
 ### enums
 
-Some command arguments are "enums". These are actually integers but with names mapped to specific values. One such example is the `move_mode` argument in some of the `level_control` commands. This is an integer with a value of either 0 or 1 where 0 means "up" and 1 means "down". In the commands below, the supported values are mentioned in the comment behind the argument. esphome-matter supports either the name in snake_case format or the integer value.
+Some command arguments are "enums". These are actually integers but with names mapped to specific values. One such
+example is the `move_mode` argument in some of the `level_control` commands. This is an integer with a value of either 0
+or 1 where 0 means "up" and 1 means "down". In the commands below, the supported values are mentioned in the comment
+behind the argument. esphome-matter supports either the name in snake_case format or the integer value.
 
 ### bitmasks
 
 Arguments can also be of the "bitmask" type. Just like the enum, internally this is just an integer.
 
-Take for example the `days_mask`. Each day is represented by a bit. `sunday:1`, `monday:2`, `tuesday:4`, `wednesday:8` etc... The value is the sum of all active options.
+Take for example the `days_mask`. Each day is represented by a bit. `sunday:1`, `monday:2`, `tuesday:4`, `wednesday:8`
+etc... The value is the sum of all active options.
 
 ```yaml
 # A single mask can be applied directly;
@@ -84,6 +99,50 @@ days_mask:
   - sunday
 days_mask: 65
 ```
+
+# send_event
+
+Use `matter.send_event` to report something that happened on a local endpoint. A controller can subscribe to these
+events and use them in automations. For example, a `generic_switch` can report a button press without being bound to a
+light.
+
+This example uses a momentary button connected between GPIO3 and ground on an ESP32-C6. Adjust the pin for your board.
+esphome-matter infers the required switch features from the two events.
+
+```yaml
+matter:
+  endpoints:
+    1:
+      id: button_endpoint
+      generic_switch:
+
+binary_sensor:
+  - platform: gpio
+    id: wall_button
+    pin:
+      number: GPIO3
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    on_press:
+      matter.send_event:
+        path: button_endpoint.switch.initial_press
+        fields:
+          new_position: 1
+    on_release:
+      matter.send_event:
+        path: button_endpoint.switch.short_release
+        fields:
+          previous_position: 1
+```
+
+Both events refer to position `1`. On release, `previous_position` identifies the button that was pressed. Sending an
+event leaves the cluster's attributes unchanged.
+
+Use `path: endpoint.cluster.event` or specify `endpoint`, `cluster` and `event` separately. The endpoint can be its
+numeric ID or the name assigned with `id`. Put the event data under `fields`. See the
+[event reference](generated/events.md) for the fields each event accepts.
 
 # set_attribute
 
@@ -99,14 +158,20 @@ matter.set_attribute:
   value: 127 # 50%
 ```
 
-Currently, the value must be a raw matter value, usually some kind of integer. Support for units (such as `50%` in the above example) will be added later.
+Use the raw Matter value or a lambda that returns it. For example, `current_level` uses `127` for half brightness. You
+can also [convert an ESPHome value in a lambda](#converting-light-values).
 
-More complicated values such as structs aren't supported yet. Attributes of delegate-driven clusters (mode clusters, Operational State, Laundry Washer Controls) are not plain values; use the dedicated actions of [delegates.md](delegates.md) (`matter.mode.set`, `matter.operational_state.set`, ...). Other delegate-driven clusters (Energy EVSE, Device Energy Management, Service Area) have no delegate yet, see [design/delegates-evse-dem.md](design/delegates-evse-dem.md).
+Not all attributes can be set. For example, lists and structs aren't supported yet, and some attributes require
+delegates in esp-matter, which haven't been implemented yet. See [this overview](dev/set-attribute-support.md) for the
+attributes that can and can't be set.
 
 # on_attribute
 
-on_attribute is a [trigger](https://esphome.io/automations/actions/#triggers).
-`matter.set_attribute` deliberately doesn't trigger on_attribute to avoid infinite loops.
+`on_attribute` runs an ESPHome automation when Matter reports an attribute update. The automation receives the raw
+Matter value as `value`. For example, `on_off.on_off` supplies a boolean. Only scalar values are supported.
+
+At startup, esphome-matter also reads each watched attribute and runs the automation with its current value if the read
+succeeds. This lets you restore an ESPHome entity after a restart. Null values are ignored.
 
 ```yaml
 matter:
@@ -120,24 +185,37 @@ matter:
             state: !lambda return value;
 ```
 
-The value is a raw matter value, usually some kind of integer. More complicated values such as structs aren't supported yet, but support for that is planned. Converter functions to more conveniently map Matter values to esphome values are also a planned feature.
+An update from `matter.set_attribute` can also trigger `on_attribute`, except for the
+[attributes with a typed setter](dev/set-attribute-support.md#set-with-a-typed-setter). To prevent feedback loops,
+esphome-matter ignores a `matter.set_attribute` action that writes back to the same endpoint, cluster and attribute
+while the trigger is running. This protection ends when the automation yields, for example at a `delay`. If you write to
+a different attribute or update an entity asynchronously, check whether its value has changed before writing back.
 
-# Other actions
+### Converting light values
 
-- `matter.send_event` emits a Matter event from a local cluster (`path: endpoint.cluster.event`, or `endpoint`/`cluster`/`event`, plus `fields`). For switch events see [generic-switch.md](generic-switch.md), which has the dedicated `matter.send_switch_event`. The available events are listed in [generated/events](generated/events.md).
-- `matter.factory_reset` wipes the fabrics and reopens commissioning. See [troubleshooting.md](troubleshooting.md).
-- `matter.open_commissioning_window`, `matter.remove_fabric` and `matter.reset_identity` are described in [commissioning.md](commissioning.md).
-- `matter._send_command` is an unstable escape hatch for commands that the data model does not know about (`endpoint_id`, `cluster_id`, `command_id` and a raw esp-matter JSON `data` string). The older per-command actions named `matter.<cluster>.<command>` still exist but are deprecated and log a warning; use `matter.send_command` instead.
+The [conversion functions](../components/matter/matter_conversions.h) translate brightness, colour and colour
+temperature between ESPHome and Matter. For example, to apply a Matter level to an existing dimmable ESPHome light with
+ID `desk_lamp`, add this trigger to the Matter endpoint.
+
+```yaml
+on_attribute:
+  level_control.current_level:
+    light.control:
+      id: desk_lamp
+      brightness: !lambda return esphome::matter::conversion::from_matter::brightness(value);
+```
+
+In the other direction, `esphome::matter::conversion::to_matter::brightness(0.5f)` returns `127`. For standard two-way
+synchronization, use the [`light_id` mapping](lights.md#pre-defined-behaviour).
 
 # Cluster commands
 
-For an extensive list of commands, see [generated/commands](generated/commands.md).
-
-The examples below are templates: they show every command, its arguments and the accepted enum names, and empty values (`level: # %`) must be filled in. Each `matter.send_command` shown stands alone; in a real config put each one in its own list item (`- matter.send_command: ...`) inside a `then:` or `on_...:` block.
+For an extensive list of commands, see [generated/commands](generated/commands.md)
 
 ### Identify cluster
 
-Identify commands make a device identify itself. This is mostly useful while commissioning or debugging, so you can confirm which physical device is receiving commands.
+Identify commands make a device identify itself. This is mostly useful while commissioning or debugging, so you can
+confirm which physical device is receiving commands.
 
 ```yaml
 # Ask the device to identify itself for a number of seconds.
@@ -160,8 +238,8 @@ OnOff commands are used for simple binary devices such as lights, plugs and rela
 
 ```yaml
 # Turn off, turn on, or toggle a bound device. These have no arguments so the shorthand notation is possible.
-matter.send_command: some_endpoint.on_off.off
 matter.send_command: some_endpoint.on_off.on
+matter.send_command: some_endpoint.on_off.off
 matter.send_command: some_endpoint.on_off.toggle
 
 # Turn off with a visual effect, if the bound device supports it.
@@ -189,9 +267,12 @@ matter.send_command:
 
 ### LevelControl cluster
 
-LevelControl commands are used for dimming. Levels can be percentages or raw Matter brightness levels, normally `0` to `254`.
+LevelControl commands are used for dimming. Levels can be percentages or raw Matter brightness levels, normally `0` to
+`254`.
 
-The commands with `_with_on_off` also affect the OnOff state, which is usually what you want. For example, moving to a non-zero level may turn the light on, and moving to level `0` may turn it off. The commands without `_with_on_off` only change the level and do not directly change the OnOff state.
+The commands with `_with_on_off` also affect the OnOff state, which is usually what you want. For example, moving to a
+non-zero level may turn the light on, and moving to level `0` may turn it off. The commands without `_with_on_off` only
+change the level and do not directly change the OnOff state.
 
 ```yaml
 # Move directly to a brightness level.
@@ -252,8 +333,8 @@ ColorControl commands are used both for colour temperature control and RGB colou
 
 ##### Temperature
 
-Colour temperature control is supported by all `Color Temperature Light` and `Extended Color Light` devices.
-Colour temperature is measured in mireds, which is nice because ESPHome also uses mireds.
+Colour temperature control is supported by all `Color Temperature Light` and `Extended Color Light` devices. Colour
+temperature is measured in mireds, which is nice because ESPHome also uses mireds.
 
 ```yaml
 # This command will move the device to the requested color temperate using a transition.
@@ -285,7 +366,9 @@ matter.send_command:
 
 ##### Colour
 
-Colour control using the [CIE 1931 colour space](https://en.wikipedia.org/wiki/CIE_1931_color_space) is supported by all `Extended Color Light` devices. In this system, colours are defined with their X and Y coordinates. Values should between 0.0 and 1.0 except for the rates, which should be between -0.5 and 0.5.
+Colour control using the [CIE 1931 colour space](https://en.wikipedia.org/wiki/CIE_1931_color_space) is supported by all
+`Extended Color Light` devices. In this system, colours are defined with their X and Y coordinates. Values should
+between 0.0 and 1.0 except for the rates, which should be between -0.5 and 0.5.
 
 ```yaml
 # This command will move the device to the requested color using a transition.
@@ -327,12 +410,16 @@ matter.send_command: some_endpoint.color_control.stop_move_step
 
 ##### Hue / Saturation
 
-Hue / saturation control is an optional feature for the ColorControl cluster so not all "Extended Color Light" devices support this.
+Hue / saturation control is an optional feature for the ColorControl cluster so not all "Extended Color Light" devices
+support this.
 
-There are also "enhanced" commands. These use int16u instead of int8u for hue. Again, this is an optional feature on top of hue / saturation support. So not all devices that support the standard hue / saturation control also support the extended hue commands. You can find the extended commands at the [ColorControl](generated/commands.md#colorcontrol) section of commands.md.
+There are also "enhanced" commands. These use int16u instead of int8u for hue. Again, this is an optional feature on top
+of hue / saturation support. So not all devices that support the standard hue / saturation control also support the
+extended hue commands. You can find the extended commands at the [ColorControl](generated/commands.md#colorcontrol)
+section of commands.md.
 
-Hue values are recommened to be specifies as angles using the `°` suffix (e.g.: `90°`). Hue rates can be specified as string with unit `°/s`
-Saturation should be specified as a value between 0.0 and 1.0.
+Hue values are recommened to be specifies as angles using the `°` suffix (e.g.: `90°`). Hue rates can be specified as
+string with unit `°/s` Saturation should be specified as a value between 0.0 and 1.0.
 
 ```yaml
 # This command will move the device to the requested hue using a transition.

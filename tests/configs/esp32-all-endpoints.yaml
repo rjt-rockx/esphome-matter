@@ -6,6 +6,25 @@ esphome:
       - matter.set_attribute:
           path: 4.on_off.on_off
           value: true
+      # These attributes are set with a setter of the connectedhomeip cluster class.
+      - matter.set_attribute:
+          path: generic_switch_endpoint.switch.current_position
+          value: 1
+      - matter.set_attribute:
+          path: 101.temperature_measurement.measured_value
+          value: 2000
+      - matter.set_attribute:
+          path: 102.boolean_state.state_value
+          value: true
+      - matter.set_attribute:
+          path: 103.air_quality.air_quality
+          value: 1
+      - matter.set_attribute:
+          path: 104.occupancy_sensing.occupancy
+          value: 1
+      - matter.set_attribute:
+          path: 105.fan_control.percent_current
+          value: 50
       - matter.send_event:
           path: generic_switch_endpoint.switch.initial_press
           fields:
@@ -14,9 +33,14 @@ esphome:
           path: generic_switch_endpoint.switch.short_release
           fields:
             previous_position: 1
+      - matter.send_command:
+          path: 8.on_off.on_with_timed_off
+          arguments:
+            on_time: 30s
+            off_wait_time: 0s
 
 esp32:
-  toolchain: platformio
+  toolchain: esp-idf
   variant: ESP32C6
   framework:
     type: esp-idf
@@ -28,12 +52,11 @@ external_components:
 
 logger:
 
-api:
-
 network:
   enable_ipv6: true
 
 matter:
+  connectivity: thread
   endpoints:
     1:
       on_off_light_switch:
@@ -45,16 +68,61 @@ matter:
     4:
       dimmable_light:
         light_id: dimmable_status_light
-        min_level: 10%
-        max_level: 90%
+        fixed_attributes:
+          min_level: 10%
+          max_level: 90%
     5:
       id: generic_switch_endpoint
       generic_switch:
+    6:
+      extended_color_light:
+        light_id: rgb_status_light
+    7:
+      extended_color_light:
+        light_id: rgbww_status_light
+    8:
+      occupancy_sensor:
+        occupancy: occupancy_binary_sensor
+        with_features:
+          - radar
     100:
       temperature_sensor:
         temperature: internal_temp
     101:
       temperature_sensor: internal_temp
+    102:
+      contact_sensor:
+    103:
+      air_quality_sensor:
+    104:
+      occupancy_sensor:
+        with_features:
+          - radar
+    105:
+      fan:
+        with_features:
+          - multi_speed
+          - rocking
+          - wind
+        fixed_attributes:
+          speed_max: 5
+          rock_support: [rock_left_right, rock_up_down]
+          wind_support: [sleep_wind, natural_wind]
+    106:
+      room_air_conditioner:
+      clusters:
+        fan_control:
+          with_features:
+            - multi_speed
+            - rocking
+          fixed_attributes:
+            speed_max: 5
+            rock_support: [rock_left_right, rock_up_down]
+
+binary_sensor:
+  - platform: template
+    id: occupancy_binary_sensor
+    name: Occupancy
 
 sensor:
   - platform: internal_temperature
@@ -72,6 +140,31 @@ output:
     id: dimmable_status_light_output
     write_action:
       - lambda: (void) state;
+  - platform: template
+    type: float
+    id: red_status_light_output
+    write_action:
+      - lambda: (void) state;
+  - platform: template
+    type: float
+    id: green_status_light_output
+    write_action:
+      - lambda: (void) state;
+  - platform: template
+    type: float
+    id: blue_status_light_output
+    write_action:
+      - lambda: (void) state;
+  - platform: template
+    type: float
+    id: cold_white_status_light_output
+    write_action:
+      - lambda: (void) state;
+  - platform: template
+    type: float
+    id: warm_white_status_light_output
+    write_action:
+      - lambda: (void) state;
 
 light:
   - platform: binary
@@ -82,3 +175,19 @@ light:
     id: dimmable_status_light
     name: Dimmable Status Light
     output: dimmable_status_light_output
+  - platform: rgb
+    id: rgb_status_light
+    name: RGB Status Light
+    red: red_status_light_output
+    green: green_status_light_output
+    blue: blue_status_light_output
+  - platform: rgbww
+    id: rgbww_status_light
+    name: RGBWW Status Light
+    red: red_status_light_output
+    green: green_status_light_output
+    blue: blue_status_light_output
+    cold_white: cold_white_status_light_output
+    warm_white: warm_white_status_light_output
+    cold_white_color_temperature: 6500 K
+    warm_white_color_temperature: 2700 K

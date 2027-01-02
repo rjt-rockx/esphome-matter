@@ -1,9 +1,12 @@
-# WT32-ETH01 (ESP32 + LAN8720, RMII). Matter over Ethernet only: no wifi, no BLE, no Thread.
 esphome:
   name: matter-ci-ethernet
 
+substitutions:
+  esp32_variant: ESP32
+
 esp32:
-  variant: ESP32
+  toolchain: esp-idf
+  variant: ${esp32_variant}
   framework:
     type: esp-idf
 
@@ -13,7 +16,6 @@ external_components:
 logger:
 
 api:
-  reboot_timeout: 0s # Matter operation does not require an ESPHome API client.
 
 network:
   enable_ipv6: true
@@ -23,31 +25,56 @@ ethernet:
   mdc_pin: GPIO23
   mdio_pin: GPIO18
   clk:
-    pin: GPIO0
+    pin: GPIO17
     mode: CLK_OUT
-  phy_addr: 1
-  power_pin: GPIO16
+  phy_addr: 0
 
 matter:
   endpoints:
     1:
-      on_off_light:
-        light_id: ethernet_light_entity
+      id: dimmer_endpoint
+      dimmer_switch:
     2:
       temperature_sensor:
         temperature: internal_temp
 
-output:
-  - platform: gpio
-    id: led_output
-    pin: GPIO2
-
-light:
-  - platform: binary
-    id: ethernet_light_entity
-    name: Ethernet Light
-    output: led_output
-    restore_mode: ALWAYS_OFF
+binary_sensor:
+  - id: button_up
+    platform: gpio
+    pin:
+      number: GPIO0
+      mode:
+        pullup: true
+        input: true
+      inverted: true
+    on_click:
+      matter.send_command: dimmer_endpoint.on_off.on
+    on_press:
+      matter.send_command:
+        path: dimmer_endpoint.level_control.move_with_on_off
+        arguments:
+          move_mode: 0
+          rate: 50
+    on_release:
+      matter.send_command: dimmer_endpoint.level_control.stop_with_on_off
+  - id: button_down
+    platform: gpio
+    pin:
+      number: GPIO1
+      mode:
+        pullup: true
+        input: true
+      inverted: true
+    on_click:
+      matter.send_command: dimmer_endpoint.on_off.off
+    on_press:
+      matter.send_command:
+        path: dimmer_endpoint.level_control.move_with_on_off
+        arguments:
+          move_mode: 1
+          rate: 50
+    on_release:
+      matter.send_command: dimmer_endpoint.level_control.stop_with_on_off
 
 sensor:
   - platform: internal_temperature

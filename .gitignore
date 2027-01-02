@@ -5,6 +5,12 @@ tests/configs/build/
 __pycache__
 /.esphome
 
+# Agents
+AGENTS.local.md
+/.claude/
+/.agents/
+/.codex/
+
 # Distribution / packaging
 .Python
 build/
@@ -70,20 +76,3 @@ dmypy.json
 # .vscode/
 # Temporary file for partial code execution
 tempCodeRunnerFile.py
-.claude/worktrees/
-.esphome/
-
-# Temporary copies written by .github/scripts/ci_prepare.py
-ci_tmp_*.yaml
-
-# Runtime test artifacts (UART log, harness log, junit)
-/test-artifacts/
-/tests/configs/ci_tmp_*.yaml
-tests/configs/secrets.yaml
-/examples/.gitignore
-/examples/secrets.yaml
-/examples/.esphome/
-/examples/ci_tmp_*.yaml
-/examples/**/secrets.yaml
-/examples/**/.esphome/
-/examples/**/ci_tmp_*.yaml

@@ -1,109 +1,284 @@
 # esphome-matter
 
-An ESPHome external component that makes ESPHome entities show up as **Matter** devices. Add a `matter:` block, name the entities to publish with `expose:`, flash an ESP32, and pair it with Apple Home, Google Home, Alexa, SmartThings or Home Assistant. No bridge or hub is needed beyond what your Matter setup already has.
+![GitHub stars](https://img.shields.io/github/stars/DavidvtWout/esphome-matter)
+![GitHub forks](https://img.shields.io/github/forks/DavidvtWout/esphome-matter)
+![GitHub watchers](https://img.shields.io/github/watchers/DavidvtWout/esphome-matter)
 
-It builds on Espressif's [esp-matter](https://github.com/espressif/esp-matter) 1.6 and ESP-IDF. It is for ESPHome users who want a device to speak Matter natively (lights, plugs, sensors, covers, fans, thermostats, locks, buttons and more) and who are comfortable flashing an ESP32 and reading a log.
+ESPHome external component adding Matter 1.6 support.
 
-> **Status: experimental. Nothing in this repository has been verified on real hardware or against real controllers yet.** What is checked today: YAML schema and `esphome config` on many configs, unit tests, a Matter conformance checker, and firmware that compiles in CI. The Wi-Fi/Thread/light/sensor core is inherited from the upstream project, where it was reported to work; the rest of this fork's additions are untested at runtime. The YAML schema may still change. See [docs/status.md](docs/status.md) for the per-feature picture.
+> This project is still in early-development so don't expect a perfectly working setup. Both matter-over-wifi and
+> matter-over-thread are now working. It's possible to commission a device to a matter controller, and lights, switches
+> and sensors are mostly working. Many other device types can also be created and interacted with using on_attribute
+> triggers and set_attribute actions.
 
-This is an independent fork of [DavidvtWout/esphome-matter](https://github.com/DavidvtWout/esphome-matter) (Apache-2.0) with modifications, see [NOTICE](NOTICE). It is not affiliated with or endorsed by ESPHome, Espressif, the Connectivity Standards Alliance or any smart-home vendor. Credit for the original component, the Wi-Fi and Thread support, the ZAP-generated data model and the lights goes to DavidvtWout and the upstream contributors.
+That being said, esphome-matter is usable now, so give it a try!
 
-## 30-second example
+# Supported Hardware
 
-A relay and a temperature sensor as two Matter devices (ESP32-C6, Wi-Fi):
+The component requires ESPHome **2026.9.0** or newer and an `ESP32` target built with the **ESP-IDF** framework.
+
+Connectivity depends on which ESPHome networking components are configured:
+
+- **Matter-over-Wi-Fi**: If `wifi` is configured, Matter announces itself over mDNS and can be commissioned on the
+  network.
+- **Matter-over-Thread**: Requires the `openthread` component.
+- **Matter-over-Ethernet**: If `ethernet` is configured, Matter announces itself over mDNS and can be commissioned on
+  the network, just like Wi-Fi.
+- **BLE commissioning**: Without `openthread`, `wifi` or `ethernet`, esphome-matter falls back to BLE commissioning (the
+  default for most matter devices). Devices with both Wi-Fi and Thread also need the `matter.connectivity` option to
+  resolve ambiguity. See [BLE commissioning](docs/commissioning.md#ble-commissioning).
+
+So far, `ESP32-C3`, `ESP32-C5`, `ESP32-C6`, `ESP32-S3` and `ESP32-H2` have been tested and confirmed to work.
+
+# Commissioning
+
+You'll need the pairing code to commission a device to your Matter controller. The easiest way to get the pairing code
+is to add the following text sensor to your config to get the pairing code in Home Assistant:
+
+```yaml
+text_sensor:
+  - platform: matter
+    pairing_code:
+      name: "Matter pairing code"
+```
+
+If you don't use Home Assistant or you have no way to read out the text sensor you can either find the pairing code in
+the logs (via usb or serial) or you can set a pre-generated pairing code (See
+[docs/commissioning.md](docs/commissioning.md)).
+
+Once the device has joined a fabric, the commissioning window will be closed. Matter controllers should be able to share
+the device. This generates a temporary commissioning code and re-opens the commissioning window. If you lose access to
+the Matter controller, you can [open the commissioning window](docs/commissioning.md#commissioning-window) from ESPHome
+or do a Matter factory reset (see [Example config](#example-config)).
+
+### Ecosystem specific settings
+
+- **Home Assistant / matterjs server**: Start the matterjs-server with: `matterjs-server --enable-test-net-dcl=true`.
+  Commission the device with the `Commission existing device` option.
+- **Home Assistant Matter app (HA-OS only)**: Check the "Enable test-net DCL usage" box under Settings -> Apps -> Matter
+  Server -> Configuration. If you do not do this, pairing will fail.
+- **Google Home**: Doesn't automatically accept devices with the "test" vendor ID. Follow the
+  [Tasmota guide](https://tasmota.github.io/docs/Matter-with-Google/) to add esphome-matter devices.
+
+**IKEA Home Smart**, **Apple Home**, and **Amazon Alexa** have been confirmed to accept esphome-matter devices without
+any special configuration steps. Keep in mind that "accepting" a device doesn't mean supporting it properly. For
+example, IKEA Home Smart only supports a very limited subset of Matter device types. To get most out of the device,
+share it with a fabric that is controlled by Home Assistant.
+
+# Example config
 
 ```yaml
 esphome:
-  name: matter-demo
+  name: matter-device
 
 esp32:
-  variant: ESP32C6
+  toolchain: esp-idf
+  variant: ESP32C6 # Set to your variant
   framework:
     type: esp-idf
 
 external_components:
-  - source: github://rjt-rockx/esphome-matter@main
+  - source: github://DavidvtWout/esphome-matter@v0.2.0
 
 logger:
-network:
-  enable_ipv6: true      # required by Matter
-wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
 
-switch:
-  - platform: gpio
-    id: relay            # entities you expose need an explicit id
-    name: Relay
-    pin: GPIO4
+api:
+
+network:
+  enable_ipv6: true
+
+# Either:
+wifi: ...
+# Or:
+openthread: ...
+# Or:
+ethernet: ...
+
+matter:
+  # connectivity: thread, wifi or ethernet. In most cases there is no ambiguity and this option can be ignored.
+  # pairing_code: override the randomly generated pairing code
+  # vendor_name: defaults to ESPHome
+  # vendor_id: defaults to 0xFFF1 (test vendor)
+  # product_name: defaults to esphome.name (truncated to 32 characters)
+  # product_id: defaults to 0x8000 (test product)
+  # hardware_version: defaults to 0
+  # hardware_version_string: defaults to TEST_VERSION
+
+  endpoints:
+    1:
+      id: dimmer_endpoint # The id is optional. Actions can also refer to the numerical endpoint id directly.
+      dimmer_switch:
+    2:
+      temperature_sensor:
+        temperature: internal_temp
+    3:
+      on_off_light:
+        light_id: user_led
+
+# The two buttons are configured to be triggered when the GPIO pin is pulled down to GND.
+binary_sensor:
+  - name: "Button up"
+    platform: gpio
+    pin:
+      number: GPIO0
+      mode:
+        pullup: true
+        input: true
+      inverted: true
+    on_click:
+      matter.send_command:
+        path: dimmer_endpoint.on_off.on
+    on_press:
+      # Pressing up can turn on a light. If you don't want this, remove "_with_on_off".
+      matter.send_command:
+        path: dimmer_endpoint.level_control.move_with_on_off
+        arguments:
+          move_mode: up
+          rate: 20%/s
+    on_release:
+      matter.send_command:
+        path: dimmer_endpoint.level_control.stop_with_on_off
+  - name: "Button down"
+    id: button_down
+    platform: gpio
+    pin:
+      number: GPIO1
+      mode:
+        pullup: true
+        input: true
+      inverted: true
+    on_click:
+      matter.send_command:
+        path: dimmer_endpoint.on_off.off
+    on_press:
+      # Pressing down dims to lowest brightness but doesn't turn off
+      matter.send_command:
+        path: dimmer_endpoint.level_control.move
+        arguments:
+          move_mode: down
+          rate: 20%/s
+    on_release:
+      matter.send_command:
+        path: dimmer_endpoint.level_control.stop
 
 sensor:
   - platform: internal_temperature
-    id: chip_temp
-    name: Chip temperature
+    name: "Internal Temperature"
+    id: internal_temp
 
-matter:
-  expose: [relay, chip_temp]   # plug-in unit + temperature sensor, endpoints numbered for you
+output:
+  # On a Seeed Studio XIAO ESP32-C6, the GPIO15 pin is wired to the user LED. Pick
+  # the correct pin for your board or remove the `output` and `light` sections.
+  - platform: gpio
+    pin:
+      number: GPIO15
+      inverted: true
+    id: user_led_pin
+
+light:
+  - platform: binary
+    name: "User LED"
+    output: user_led_pin
+    id: user_led
+    internal: true
+
+# A Matter factory reset wipes all fabrics and re-opens the commissioning window.
+button:
+  - platform: template
+    name: "Matter Factory Reset"
+    on_press:
+      - matter.factory_reset:
+    disabled_by_default: True
 ```
 
-Flash it, watch the log for the `SetupQRCode` / `Manual pairing code` lines, and add the device in your controller. The full walkthrough is in [docs/getting-started.md](docs/getting-started.md).
+More information about endpoints and a full list of supported device types can be found in
+[docs/endpoints.md](./docs/endpoints.md)
 
-`esphome config` prints the explicit `endpoints:` tree that `expose:` lowered to, so you can copy it and take full control later ([docs/expose.md](docs/expose.md)).
+# Lights
 
-## Requirements
+All four Matter lights are now fully supported by esphome-matter! See [docs/lights.md](./docs/lights.md) for more
+information. Also check out [examples/extended-color-light.yaml](./examples/extended-color-light.yaml) for an example of
+how to configure a light in esphome-matter.
 
-| | |
-|---|---|
-| Chip | ESP32 family with the **ESP-IDF** framework (Arduino is not supported). CI compiles for ESP32-C6 (Wi-Fi, Thread, closure and power configs), ESP32-H2 (Thread), ESP32-S3 (Wi-Fi) and ESP32-C3 (Wi-Fi). Other variants, including classic ESP32 and C5, are not covered by CI; classic ESP32 is Wi-Fi only. On 4 MB flash the firmware is tight, see [troubleshooting](docs/troubleshooting.md#flash-size-especially-on-4-mb-boards). |
-| Transports | **Wi-Fi** (`wifi:`), **Thread** (`openthread:`, needs a Thread border router), **Ethernet** (`ethernet:`, experimental, [docs](docs/ethernet.md)), or **BLE commissioning** when none of those is configured ([docs](docs/ble-commissioning.md)). |
-| ESPHome | CI validates configs and runs unit tests against ESPHome **2026.6.0**, **2026.7.4** and **dev**, and compiles firmware on dev and a release. The native ESP-IDF toolchain (the ESPHome default) is supported from **2026.9.0**; on older versions add `toolchain: platformio` under `esp32:` (`tests/validate.sh` applies the same rule). Thread needs 2026.6.0 or newer. |
-| Network | IPv6 enabled (`network: enable_ipv6: true`) and a network that passes mDNS and IPv6 multicast. |
+# Sensors
 
-## Install
+Matter can expose many ESPHome sensor values. To expose a sensor, first create a device type that supports it and then
+map sensor ids to it. The supported sensor device types include `temperature_sensor`, `humidity_sensor`, `light_sensor`,
+`pressure_sensor`, `flow_sensor`, `contact_sensor`, `occupancy_sensor`, and `air_quality_sensor`. See
+[docs/device-types.md](docs/device-types.md) for a more complete overview of how to configure these sensors.
 
-Add the component to your ESPHome YAML, as in the example above:
+The [all-sensors example](examples/all-sensors.yaml) also shows how to expose all supported sensors.
+
+# Actions
+
+See [docs/actions.md](./docs/actions.md) for a more complete overview of available actions.
+
+### OnOff
+
+[OnOff commands](./docs/actions.md#onoff-cluster) are used for simple binary devices such as lights, plugs and relays.
 
 ```yaml
-external_components:
-  - source: github://rjt-rockx/esphome-matter@main
+# Turn off, turn on, or toggle a bound device.
+matter.send_command: some_endpoint.on_off.off
+matter.send_command: some_endpoint.on_off.on
+matter.send_command: some_endpoint.on_off.toggle
+
+# Intended for motion sensors temporarily turning on a light.
+matter.send_command:
+  path: some_endpoint.on_off.on_with_timed_off
+  arguments:
+    on_time: # s - How long to turn on the light.
+    # off_wait_time: 0s  # Time before accepting another on_with_timed_off command.
+    # on_off_control: 0
 ```
 
-Pin a commit instead of `main` if you want a stable build. To use a local checkout, use `source: /path/to/esphome-matter/components` (see `tests/configs/` for examples).
+### LevelControl
 
-## Feature matrix
+[LevelControl commands](./docs/actions.md#levelcontrol-cluster) are used for dimming. YAML values can be percentages or
+raw Matter brightness levels, normally `0` to `254`.
 
-Lights, switches and plugs, sensors (temperature, humidity, pressure, light, flow, air quality, electrical metering), binary sensors (contact, occupancy, leak, freeze, smoke/CO), buttons and events (generic switch), fans, climate (thermostat and room air conditioner), covers, locks, valves, and power sources, plus physical buttons that control other Matter devices through bindings. The full matrix with status and controller notes is in [docs/status.md](docs/status.md).
+The following commands also have a version without `_with_on_off`. These commands don't turn on or off the light.
 
-Controllers differ a lot in what they accept (for example Apple Home rejects Water Valve accessories, and Apple/Google do not show every sensor type). Check the controller notes in [docs/status.md](docs/status.md) and [docs/ecosystems.md](docs/ecosystems.md) before you pick a device type.
+```yaml
+# Move directly to a brightness level.
+matter.send_command:
+  path: some_endpoint.level_control.move_to_level_with_on_off
+  arguments:
+    level: # %
+    # transition_time: 0s
 
-## Where to go next
+# Move continuously up or down.
+matter.send_command:
+  path: some_endpoint.level_control.move_with_on_off
+  arguments:
+    move_mode: # either "up" or "down"
+    rate: # %/s
 
-- [docs/getting-started.md](docs/getting-started.md): install, flash, commission, add to Apple, Google or Home Assistant.
-- [docs/index.md](docs/index.md): map of every document.
-- [docs/status.md](docs/status.md): what works, what is pending, what is verified, known gaps.
-- [docs/examples.md](docs/examples.md) and [examples/](examples/): ready-made configs (blinds, thermostat, smart plug, multi-relay, power strip with meters, garage door, ...).
-- [docs/expose.md](docs/expose.md): the `expose:` shortcut; [docs/endpoints.md](docs/endpoints.md): hand-written endpoints.
-- [docs/ecosystems.md](docs/ecosystems.md): pairing steps and quirks per controller.
-- [docs/troubleshooting.md](docs/troubleshooting.md) and [docs/faq.md](docs/faq.md).
+# Step once by a fixed amount.
+matter.send_command:
+  path: some_endpoint.level_control.step_with_on_off
+  arguments:
+    step_mode: # either "up" or "down"
+    step_size: # %
+    # transition_time: 0s
 
-## Tools
+# Stop a previous move command.
+matter.send_command: some_endpoint.level_control.stop_with_on_off
+```
 
-- `tools/conformance`: checks that a config produces a spec-conformant Matter data model, without hardware ([docs/conformance.md](docs/conformance.md)).
-- `tools/harness`: a scriptable Matter controller (matter.js) for commissioning and testing devices from a terminal ([README](tools/harness/README.md)).
-- `tests/validate.sh` and `tools/validate-configs` run `esphome config` over the test configs and examples.
+# Current Limitations
 
-## Limitations
+- As this is based on
+  [Espressif's SDK for Matter (esp-matter)](https://components.espressif.com/components/espressif/esp_matter/) any
+  features/functions not supported there in upstream first can not be supported in this project.
+- When the device is commissioned via BLE, the `api` component can't be used. This is a limitation in esphome itself and
+  I'll try to upstream a fix for this some time.
 
-- Based on esp-matter: features it does not support cannot be supported here.
-- The device uses test credentials by default (vendor ID `0xFFF1`, product ID `0x8000`). It is not Matter-certified, so controllers show an "uncertified" warning; Google Home needs extra setup for the test vendor ID.
-- Reconnection after a restart can take up to a minute ([docs/troubleshooting-network.md](docs/troubleshooting-network.md)).
-- `select`, `number`, `text_sensor` and `alarm_control_panel` have no good Matter mapping and are not exposed.
+# See Also
 
-## See also
-
-- [esp-matter](https://github.com/espressif/esp-matter) and its [programming guide](https://docs.espressif.com/projects/esp-matter/en/latest/esp32/)
-- [Matter specification (CSA)](https://csa-iot.org/developer-resource/specifications-download-request/) and [project-chip](https://github.com/project-chip)
-
-## License
-
-MIT for original content, Apache-2.0 for code derived from DavidvtWout/esphome-matter. See [LICENSE](LICENSE), [LICENSE-APACHE](LICENSE-APACHE) and [NOTICE](NOTICE).
+- [Espressif's SDK for Matter (esp-matter) GitHub repo](https://github.com/espressif/esp-matter)
+  - [Espressif's SDK for Matter (esp-matter) page on ESP Component Registry](https://components.espressif.com/components/espressif/esp_matter/)
+  - [Espressif's SDK for Matter (esp-matter) Programming Guide / Documentation](https://docs.espressif.com/projects/esp-matter/en/latest/esp32/)
+- [connectedhomeip](https://github.com/DavidvtWout/connectedhomeip)
+- [Matter specification (CSA)](https://csa-iot.org/developer-resource/specifications-download-request/)
+- [CSA source code implementations for the Matter project](https://github.com/project-chip)

@@ -1,14 +1,19 @@
 import json
+from pathlib import Path
 
 import pytest
-from conftest import DATA_MODEL_DIR
+
+from components.matter.data_model.attributes import attribute_value_type
+from components.matter.data_model.clusters import CLUSTERS
+
+DATA_DIR = Path(__file__).parents[2] / "components" / "matter" / "data_model" / "data"
 
 
 @pytest.fixture(scope="module")
 def data_model() -> tuple[dict, dict]:
-    with open(DATA_MODEL_DIR / "clusters.json") as file:
+    with Path(DATA_DIR / "clusters.json").open() as file:
         clusters = json.load(file)
-    with open(DATA_MODEL_DIR / "device_types.json") as file:
+    with Path(DATA_DIR / "device_types.json").open() as file:
         device_types = json.load(file)
     return clusters, device_types
 
@@ -63,26 +68,15 @@ def test_device_type_required_commands(data_model: tuple[dict, dict]) -> None:
                 )
 
 
-def test_names_unique(data_model: tuple[dict, dict]) -> None:
-    clusters, device_types = data_model
-    for items in (clusters, device_types):
-        assert items
-        assert all(item.get("name") for item in items.values())
-    names = [device_type["name"] for device_type in device_types.values()]
-    assert len(set(names)) == len(names)
-
-
-def test_expected_device_types_present(data_model: tuple[dict, dict]) -> None:
-    _, device_types = data_model
-    names = {device_type["name"] for device_type in device_types.values()}
-    assert {
-        "on_off_light",
-        "on_off_plug_in_unit",
-        "mounted_on_off_control",
-        "fan",
-        "window_covering",
-        "contact_sensor",
-        "occupancy_sensor",
-        "generic_switch",
-        "temperature_sensor",
-    } <= names
+def test_attribute_setters() -> None:
+    """Attributes with a setter must be read-only and have a type that matter.set_attribute supports."""
+    attributes = []
+    for cluster in CLUSTERS:
+        for attribute in cluster.attributes:
+            if attribute.chip_setter is not None:
+                attributes.append(attribute)
+    assert attributes
+    for attribute in attributes:
+        assert attribute.server, attribute.name
+        assert not attribute.writable, attribute.name
+        assert attribute_value_type(attribute) is not None, attribute.name

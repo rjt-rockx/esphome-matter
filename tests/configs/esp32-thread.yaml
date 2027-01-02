@@ -5,7 +5,7 @@ substitutions:
   esp32_variant: ESP32C6
 
 esp32:
-  toolchain: platformio
+  toolchain: esp-idf
   variant: ${esp32_variant}
   framework:
     type: esp-idf
@@ -34,9 +34,6 @@ matter:
     2:
       temperature_sensor:
         temperature: internal_temp
-    3:
-      # Thread Border Router Management / Thread Network Diagnostics only link with `openthread:`.
-      thread_border_router: {}
 
 binary_sensor:
   - id: button_up

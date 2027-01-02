@@ -1,33 +1,29 @@
+from collections.abc import Mapping
 import json
 import logging
-from collections.abc import Mapping
 
+from esphome import automation
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome import automation
-from esphome.const import (
-    CONF_ATTRIBUTE,
-    CONF_COMMAND,
-    CONF_ID,
-    CONF_PATH,
-    CONF_VALUE,
-)
+from esphome.const import CONF_ATTRIBUTE, CONF_COMMAND, CONF_ID, CONF_PATH, CONF_VALUE
 from esphome.core import CORE, ID
 from esphome.types import ConfigType
 
 from .const import *
-from .data_model.attributes import Attribute, attribute_value_type
-from .data_model.clusters import (
-    CLUSTERS,
-    CLUSTERS_BY_CONF_KEY,
-    Cluster,
+from .data_model.attributes import (
+    Attribute,
+    attribute_value_type,
+    cluster_attribute_setter,
 )
+from .data_model.clusters import CLUSTERS, CLUSTERS_BY_CONF_KEY, Cluster
 from .data_model.commands import Command
 from .data_model.events import Event
 from .types import (
+    MatterCloseCommissioningWindowAction,
     MatterComponent,
     MatterEndpointRef,
     MatterFactoryResetAction,
+    MatterOpenCommissioningWindowAction,
     MatterSendCommandAction,
     MatterSendEventAction,
     MatterSetAttributeAction,
@@ -37,13 +33,27 @@ from .util import snake_case
 _LOGGER = logging.getLogger(__name__)
 
 
+# TODO: use automation.register_apply_action and remove the C++ classes of these actions
+#  when esphome-matter requires ESPHome >=2026.10.0
 @automation.register_action(
     "matter.factory_reset",
     MatterFactoryResetAction,
     cv.Schema({cv.GenerateID(): cv.use_id(MatterComponent)}),
     synchronous=True,
 )
-async def matter_factory_reset_to_code(config, action_id, template_arg, args):
+@automation.register_action(
+    "matter.open_commissioning_window",
+    MatterOpenCommissioningWindowAction,
+    cv.Schema({cv.GenerateID(): cv.use_id(MatterComponent)}),
+    synchronous=True,
+)
+@automation.register_action(
+    "matter.close_commissioning_window",
+    MatterCloseCommissioningWindowAction,
+    cv.Schema({cv.GenerateID(): cv.use_id(MatterComponent)}),
+    synchronous=True,
+)
+async def matter_action_to_code(config, action_id, template_arg, args):
     var = cg.new_Pvariable(action_id, template_arg)
     await cg.register_parented(var, config[CONF_ID])
     return var
@@ -124,6 +134,9 @@ async def matter_set_attribute_to_code(
     cg.add(var.set_endpoint_id(_resolve_endpoint_id(config[CONF_ENDPOINT])))
     cg.add(var.set_cluster_id(cluster.id))
     cg.add(var.set_attribute_id(attribute.id))
+    if attribute.chip_setter is not None:
+        cg.add_global(cg.RawStatement(cluster.chip_include), prepend=True)
+        cg.add(var.set_setter(cluster_attribute_setter(cluster, attribute)))
     value = await cg.templatable(config[CONF_VALUE], args, value_type)
     cg.add(var.set_value(value))
     return var
@@ -355,7 +368,7 @@ def register_bound_command_actions():
     for cluster in CLUSTERS:
         for command in cluster.commands:
             automation.register_action(
-                f"matter.{snake_case(cluster.name)}.{snake_case(command.name)}",
+                f"matter.{cluster.conf_key}.{snake_case(command.name)}",
                 MatterSendCommandAction,
                 cv.All(
                     _command_schema(command),
@@ -375,20 +388,19 @@ def _make_send_command_to_code(cluster: Cluster, command: Command):
             command,
         )
 
-    to_code.__name__ = (
-        f"matter_{snake_case(cluster.name)}_{snake_case(command.name)}_to_code"
-    )
+    to_code.__name__ = f"matter_{cluster.conf_key}_{snake_case(command.name)}_to_code"
     return to_code
 
 
 def _warn_deprecated_command(cluster: Cluster, command: Command):
-    old_name = f"matter.{snake_case(cluster.name)}.{snake_case(command.name)}"
-    new_path = f"{snake_case(cluster.name)}.{snake_case(command.name)}"
+    old_name = f"matter.{cluster.conf_key}.{snake_case(command.name)}"
+    new_path = f"{cluster.conf_key}.{snake_case(command.name)}"
 
     def validator(config):
         _LOGGER.warning(
-            "The '%s' action is deprecated; use 'matter.send_command' with "
-            "cluster/command or path ending in '%s' instead.",
+            "The '%s' action is deprecated and will be removed in February 2027; "
+            "use 'matter.send_command' with cluster/command or path ending in '%s' "
+            "instead.",
             old_name,
             new_path,
         )
@@ -427,8 +439,7 @@ def _command_schema(command: Command):
 
     if has_required:
         return schema
-    else:
-        return automation.maybe_conf(CONF_ENDPOINT_ID, schema)
+    return automation.maybe_conf(CONF_ENDPOINT_ID, schema)
 
 
 # ------------------------------------------------ #

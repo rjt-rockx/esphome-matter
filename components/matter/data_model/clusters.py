@@ -1,17 +1,18 @@
+from dataclasses import dataclass, field
 import json
 import logging
-from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import esphome.config_validation as cv
 
-from ..const import CONF_WITH_FEATURES
+from ..const import CONF_FIXED_ATTRIBUTES, CONF_WITH_FEATURES
 from ..util import snake_case
-from . import espmatter_names
 from .attributes import Attribute
 from .commands import Command
 from .conformance import Conformance
 from .events import Event
+from .fixed_attributes import fixed_attributes_schema
+from .overrides import apply_cluster_overrides
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -22,14 +23,8 @@ class Feature:
     code: str
     name: str  # CamelCase
     conformance: Conformance | None = field(default=None, compare=False, hash=False)
-    # Name as in the Matter spec (may contain spaces); key in espmatter_names.json.
-    spec_name: str = ""
-    # Resolved from espmatter_names.json by Cluster.from_dict.
-    espm_feature_namespace: str | None = None
-    # False if esp-matter has no such feature. Such features must be rejected at
-    # config time; using their namespace raises.
-    espm_available: bool = True
-    cluster_name: str = ""
+    # esp-matter identifier when it differs from the snake_case spec name.
+    espm_namespace: str | None = None
 
     @classmethod
     def from_dict(cls, bit: int, data: dict):
@@ -39,80 +34,48 @@ class Feature:
             code=data["code"],
             name=name,
             conformance=Conformance.from_dict(data.get("conformance")),
-            spec_name=data["name"],
+            espm_namespace=data.get("esp_matter_namespace"),
         )
 
     @property
     def namespace(self) -> str:
         """Feature name in esp_matter::cluster::<cluster>::feature::<feature> namespace."""
-        if not self.espm_available:
-            raise ValueError(
-                f"Feature {self.name} of cluster {self.cluster_name} is not "
-                "available in esp-matter"
-            )
-        if self.espm_feature_namespace is None:
-            # Not resolved against the esp-matter table.
-            return espmatter_names._fallback_namespace(self.spec_name or self.name)
-        return self.espm_feature_namespace
-
-    def unavailable_message(self) -> str:
-        return (
-            f"Feature {self.name} of the Matter {self.cluster_name} cluster is not "
-            "supported by esp-matter (1.6) and can't be enabled"
-        )
+        return self.espm_namespace or snake_case(self.name)
 
     @property
     def conf_key(self):
+        """YAML key. This stays the spec name even when esp-matter spells the feature differently."""
         return snake_case(self.name)
-
-    def matches(self, value: str) -> bool:
-        """True if value is a spelling of this feature.
-
-        The snake_case key, the CamelCase name and the spec name ("Enhanced Hue")
-        all work, case and spaces are ignored.
-        """
-        wanted = normalize_feature_name(value)
-        return wanted in {
-            normalize_feature_name(self.name),
-            normalize_feature_name(self.spec_name),
-        }
-
-
-def normalize_feature_name(value) -> str:
-    """Feature spellings are compared without spaces, underscores, hyphens and case."""
-    return "".join(ch for ch in str(value).lower() if ch.isalnum())
 
 
 @dataclass(frozen=True, slots=True)
 class Cluster:
-    # ----------------------------------- #
-    # Parsed directly from clusters.json  #
-    # ----------------------------------- #
+    # -------------------------------------- #
+    # Parsed directly from clusters.json     #
+    # -------------------------------------- #
     id: int
-    # Name with spaces and special characters such as "/"
-    _name: str
-    # CamelCase name that's used almost everywhere in esphome_matter
+    # Cluster name as defined by ZAP. May contain spaces and special characters such as "-".
     name: str
-    revision: int
     features: tuple[Feature, ...]
     attributes: tuple[Attribute, ...]
     commands: tuple[Command, ...]
     events: tuple[Event, ...]
-    # ----------------------------------- #
-    # Derived attributes                  #
-    # ----------------------------------- #
+    # -------------------------------------- #
+    # Derived attributes (unless overridden) #
+    # -------------------------------------- #
+    # The conf_key is the snake_case name of the cluster as used in the yaml config
     conf_key: str
+    # sdkconfig cluster enable options are generaly shaped like CONFIG_SUPPORT_<CLUSTER_NAME>_CLUSTER
     sdkconfig_option: str
     # connectedhomeip fully qualified name. e.g.: chip::app::Clusters::TemperatureMeasurementCluster
     chip_fqn: str | None
     # connectedhomeip include. e.g.: #include <app/clusters/temperature-measure-server/TemperatureMeasurementCluster.h>
     chip_include: str | None
     # esp_matter class namespace. e.g.:
-    # None if esp-matter has no such cluster (see espm_namespace).
-    espm_cluster_namespace: str | None
-    # ----------------------------------- #
-    # Set by DeviceType                   #
-    # ----------------------------------- #
+    espm_namespace: str
+    # -------------------------------------- #
+    # Set by DeviceType                      #
+    # -------------------------------------- #
     server: bool = False
     client: bool = False
     server_locked: bool = False
@@ -122,30 +85,11 @@ class Cluster:
     def required(self) -> bool:
         return self.server and self.server_locked
 
-    @property
-    def espm_available(self) -> bool:
-        """Whether esp-matter 1.6 has this cluster."""
-        return self.espm_cluster_namespace is not None
-
-    @property
-    def espm_namespace(self) -> str:
-        """Namespace in esp_matter::cluster::<namespace>."""
-        if self.espm_cluster_namespace is None:
-            raise ValueError(f"Cluster {self.name} is not available in esp-matter")
-        return self.espm_cluster_namespace
-
-    def choice_groups(self) -> dict:
-        """Features grouped by the conformance choice they belong to (Choice -> features)."""
-        groups: dict = {}
-        for feature in self.features:
-            if feature.conformance is not None and feature.conformance.choice:
-                groups.setdefault(feature.conformance.choice, []).append(feature)
-        return groups
-
     @classmethod
     def from_dict(cls, data: dict):
-        name = data["name"]
+        name: str = data["name"]
 
+        # There are some special characters such as in Wi-Fi, On/Off and PM2.5
         camel_case_name = (
             name.replace("/", "").replace(" ", "").replace("-", "").replace(".", "")
         )
@@ -160,28 +104,21 @@ class Cluster:
             }_CLUSTER",
         )
 
-        def resolve(feature: Feature) -> Feature:
-            ns = espmatter_names.feature_namespace(camel_case_name, feature.spec_name)
-            return replace(
-                feature,
-                espm_feature_namespace=ns,
-                espm_available=ns is not None,
-                cluster_name=camel_case_name,
-            )
-
         _features = []
         for bit, feature_data in data.get("features", {}).items():
-            _features.append(resolve(Feature.from_dict(int(bit), feature_data)))
+            _features.append(Feature.from_dict(int(bit), feature_data))
 
         chip_class = f"{camel_case_name}Cluster"
-        cluster_path = snake_case(camel_case_name).replace("_", "-")
         chip_fqn = data.get("chip_fqn", f"chip::app::Clusters::{chip_class}")
+        cluster_path = snake_case(camel_case_name).replace("_", "-")
         chip_include = data.get(
             "chip_include",
-            f"#include <app/clusters/{cluster_path}-server/{chip_class}.h>",
+            f"app/clusters/{cluster_path}-server/{chip_class}.h",
         )
+        if chip_include is not None:
+            chip_include = f"#include <{chip_include}>"
 
-        fallback_namespace = data.get(
+        espm_namespace = data.get(
             "esp_matter_namespace",
             name.replace("/", "_")
             .replace(" ", "_")
@@ -189,19 +126,11 @@ class Cluster:
             .replace(".", "")
             .lower(),
         )
-        if fallback_namespace == "switch":
-            fallback_namespace = "switch_cluster"
-        espm_namespace = espmatter_names.cluster_namespace(
-            camel_case_name, fallback_namespace
-        )
 
         return cls(
             id=data["id"],
-            _name=name,
-            name=camel_case_name,
+            name=name,
             conf_key=snake_case(camel_case_name),
-            # Some lack a revision. Assuming it's 1...
-            revision=data.get("revision", 1),
             features=tuple(_features),
             attributes=tuple(
                 Attribute.from_dict(int(attribute_id), attribute)
@@ -218,8 +147,17 @@ class Cluster:
             sdkconfig_option=sdkconfig_option,
             chip_fqn=chip_fqn,
             chip_include=chip_include,
-            espm_cluster_namespace=espm_namespace,
+            espm_namespace=espm_namespace,
         )
+
+    @property
+    def has_choice_features(self) -> bool:
+        for feature in self.features:
+            if feature.conformance is None:
+                continue
+            if feature.conformance.choice is not None:
+                return True
+        return False
 
     def get_feature(self, name_or_code: str) -> Feature | None:
         for feature in self.features:
@@ -251,38 +189,38 @@ class Cluster:
     def schema_key(self):
         return cv.Optional(self.conf_key)
 
-    def _validate_feature_name(self, value):
-        """Accepts every spelling of a feature; returns its snake_case key."""
-        for feature in self.features:
-            if feature.matches(value):
-                return feature.conf_key
-        return cv.one_of(*(feature.conf_key for feature in self.features))(value)
-
     def schema(self):
         schema = {}
         if self.features:
+            # Features must be given in snake_case. e.g.: "average_measurement"
             schema[cv.Optional(CONF_WITH_FEATURES, default=list)] = cv.ensure_list(
-                self._validate_feature_name
+                cv.one_of(*(feature.conf_key for feature in self.features))
             )
-        # Entity bindings of some clusters (fan_control, filter monitoring).
-        from .. import cluster_options
-
-        schema.update(cluster_options.extra_schema(self.conf_key))
-
-        # Delegate driven clusters (modes, operational state) take more options.
-        from ..delegates import extend_cluster_schema
-
-        extend_cluster_schema(self.name, schema)
+        if fixed_attributes := fixed_attributes_schema(self):
+            schema[cv.Optional(CONF_FIXED_ATTRIBUTES)] = fixed_attributes
         return schema
+
+    def feature_flags_expression(self, features: list[Feature]) -> str | None:
+        """C++ value for the feature_flags in the esp-matter config of this cluster, or None if there is nothing to set.
+
+        Only clusters with choice features have this field. esp-matter adds all features in it when it creates the
+        cluster. The features of other clusters must be added after the cluster has been created.
+        """
+        if not features or not self.has_choice_features:
+            return None
+        return " | ".join(
+            f"esp_matter::cluster::{self.espm_namespace}::feature::{feature.namespace}::get_id()"
+            for feature in features
+        )
 
 
 def _load_clusters(
-    clusters_file: Path = Path(__file__).resolve().parent  # noqa: B008 - evaluated once at import
-    / "clusters.json",
+    clusters_file: Path = Path(__file__).resolve().parent / "data" / "clusters.json",
 ) -> tuple[Cluster, ...]:
     clusters: list[Cluster] = []
-    with open(clusters_file, "r") as file:
+    with Path(clusters_file).open() as file:
         contents = json.load(file)
+    apply_cluster_overrides(contents)
     for cluster_id, cluster_data in contents.items():
         clusters.append(Cluster.from_dict({"id": int(cluster_id), **cluster_data}))
     return tuple(clusters)
@@ -290,7 +228,6 @@ def _load_clusters(
 
 CLUSTERS: tuple[Cluster, ...] = _load_clusters()
 CLUSTERS_BY_ID: dict[int, Cluster] = {cluster.id: cluster for cluster in CLUSTERS}
-CLUSTERS_BY_NAME: dict[str, Cluster] = {cluster.name: cluster for cluster in CLUSTERS}
 CLUSTERS_BY_CONF_KEY: dict[str, Cluster] = {
     cluster.conf_key: cluster for cluster in CLUSTERS
 }

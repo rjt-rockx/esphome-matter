@@ -19,13 +19,17 @@ class Attribute:
     name: str  # CamelCase
     conf_key: str  # snake_case
     type: str
-    # max: int | None = None
+    min: int | None = None
+    max: int | None = None
+    # Named bits of a bitmap attribute.
+    bitmap_masks: dict[str, int] | None = field(default=None, compare=False, hash=False)
     # is_nullable: bool = False
     writable: bool = False
     optional: bool = False
     server: bool = False
     client: bool = False
     conformance: Conformance | None = field(default=None, compare=False, hash=False)
+    chip_setter: str | None = None
 
     @classmethod
     def from_dict(cls, attribute_id: int, data: dict):
@@ -35,11 +39,15 @@ class Attribute:
             name=name,
             conf_key=snake_case(name),
             type=data["type"],
+            min=data.get("min"),
+            max=data.get("max"),
+            bitmap_masks=data.get("bitmap_masks"),
             writable=data.get("writable", False),
             optional=data.get("optional", False),
             server=data.get("server", False),
             client=data.get("client", False),
             conformance=Conformance.from_dict(data.get("conformance")),
+            chip_setter=data.get("chip_setter"),
         )
 
 
@@ -73,7 +81,9 @@ def attribute_value_type(attribute: Attribute):
         "int64u",
         "enum8",
         "enum16",
+        "bitmap8",
         "bitmap16",
+        "bitmap32",
         "elapsed_s",
         "epoch_s",
         "epoch_us",
@@ -82,9 +92,16 @@ def attribute_value_type(attribute: Attribute):
         "percent",
         "percent100ths",
         "vendor_id",
-    ) or type_name.endswith(("Enum", "Bitmap")):
+    ):
         return cg.uint64
     return None
+
+
+def cluster_attribute_setter(cluster: "Cluster", attribute: Attribute):
+    """C++ function that sets an attribute with a chip_setter. Requires Cluster.chip_include."""
+    return cg.RawExpression(
+        f"esphome::matter::cluster_attribute_setter<&{cluster.chip_fqn}::{attribute.chip_setter}>"
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,224 +110,100 @@ class SensorAttribute:
     converter: str
     sensor_type: MockObjClass = field(default_factory=lambda: Sensor)
     features: tuple[str, ...] = ()
-    code_driven: bool = False
-    # Key in units.SENSOR_FAMILIES (or "concentration"). Drives the unit and
-    # device_class validation and the conversion of the sensor value into the
-    # canonical unit expected by the C++ converter.
-    family: str | None = None
-    # Optional attributes are not created by esp-matter. When True, the build
-    # callback calls esp_matter::cluster::<cluster>::attribute::create_<name>().
-    create_attribute: bool = False
-    # How the sensor is wired up at runtime:
-    #   attribute         - esp_matter attribute store (or code driven cluster)
-    #   concentration     - ConcentrationMeasurementCluster owned by this component
-    #   soil_moisture     - code driven SoilMeasurement cluster
-    #   electrical_power  - ElectricalPowerMeasurement delegate
-    #   electrical_energy - ElectricalEnergyMeasurement snapshots
-    kind: str = "attribute"
-    # Attribute only exists with the AlternatingCurrent feature.
-    ac_only: bool = False
     # Set by DeviceType:
     cluster: "Cluster | None" = None
     attribute: Attribute | None = None
 
 
-def _power(
-    conf_key: str,
-    converter: str,
-    family: str,
-    ac: bool = False,
-    create: bool = True,
-) -> SensorAttribute:
-    return SensorAttribute(
-        conf_key,
-        converter,
-        family=family,
-        create_attribute=create,
-        kind="electrical_power",
-        ac_only=ac,
-    )
-
-
-def _concentration(conf_key: str) -> SensorAttribute:
-    return SensorAttribute(
-        conf_key,
-        "concentration",
-        features=("NumericMeasurement",),
-        family="concentration",
-        kind="concentration",
-    )
-
-
 # Arranged by Cluster, Attribute
 SENSOR_ATTRIBUTES = {
-    "BooleanState": {  # 0x0045
-        "StateValue": SensorAttribute(
-            "boolean_state", "boolean_state", BinarySensor, code_driven=True
-        )
+    "boolean_state": {  # 0x0045
+        "StateValue": SensorAttribute("boolean_state", "boolean_state", BinarySensor)
     },
-    "OccupancySensing": {  # 0x0406
-        # OccupancySensingCluster is code-driven in esp-matter 1.6 (see update_occupancy_attribute).
-        "Occupancy": SensorAttribute(
-            "occupancy", "occupancy", BinarySensor, code_driven=True
-        )
+    "occupancy_sensing": {  # 0x0406
+        "Occupancy": SensorAttribute("occupancy", "occupancy", BinarySensor)
     },
-    "IlluminanceMeasurement": {  # 0x0400
+    "illuminance_measurement": {  # 0x0400
+        "MeasuredValue": SensorAttribute("illuminance", "illuminance")
+    },
+    "temperature_measurement": {  # 0x0402
+        "MeasuredValue": SensorAttribute("temperature", "temperature")
+    },
+    "pressure_measurement": {  # 0x0403
+        "MeasuredValue": SensorAttribute("pressure", "pressure")
+    },
+    "flow_measurement": {  # 0x0404
+        "MeasuredValue": SensorAttribute("flow", "flow")
+    },
+    "relative_humidity_measurement": {  # 0x0405
+        "MeasuredValue": SensorAttribute("relative_humidity", "percentage")
+    },
+    "electrical_power_measurement": {  # 0x0090
+        "Voltage": SensorAttribute("voltage", "volts"),
+        "ActiveCurrent": SensorAttribute("active_current", "ampere"),
+        "ReactiveCurrent": SensorAttribute("reactive_current", "ampere"),
+        "ApparentCurrent": SensorAttribute("apparent_current", "ampere"),
+        "ActivePower": SensorAttribute("active_power", "watts"),
+        "ReactivePower": SensorAttribute("reactive_power", "watts"),
+        "ApparentPower": SensorAttribute("apparent_power", "watts"),
+        "RMSVoltage": SensorAttribute("rms_voltage", "volts"),
+        "RMSCurrent": SensorAttribute("rms_current", "ampere"),
+        "RMSPower": SensorAttribute("rms_power", "watts"),
+        "Frequency": SensorAttribute("frequency", "frequency"),
+        "PowerFactor": SensorAttribute("power_factor", "percentage"),
+        "NeutralCurrent": SensorAttribute("neutral_current", "ampere"),
+    },
+    "carbon_monoxide_concentration_measurement": {  # 0x040C
         "MeasuredValue": SensorAttribute(
-            "illuminance",
-            "illuminance",
-            code_driven=True,
-            family="illuminance",
+            "carbon_monoxide", "concentration", features=("NumericMeasurement",)
         )
     },
-    "TemperatureMeasurement": {  # 0x0402
+    "carbon_dioxide_concentration_measurement": {  # 0x040D
         "MeasuredValue": SensorAttribute(
-            "temperature",
-            "temperature",
-            code_driven=True,
-            family="temperature",
+            "carbon_dioxide", "concentration", features=("NumericMeasurement",)
         )
     },
-    "PressureMeasurement": {  # 0x0403
+    "nitrogen_dioxide_concentration_measurement": {  # 0x0413
         "MeasuredValue": SensorAttribute(
-            "pressure",
-            "pressure",
-            code_driven=True,
-            family="pressure",
+            "nitrogen_dioxide", "concentration", features=("NumericMeasurement",)
         )
     },
-    "FlowMeasurement": {  # 0x0404
+    "ozone_concentration_measurement": {  # 0x0415
         "MeasuredValue": SensorAttribute(
-            "flow",
-            "flow",
-            code_driven=True,
-            family="flow",
+            "ozone", "concentration", features=("NumericMeasurement",)
         )
     },
-    "RelativeHumidityMeasurement": {  # 0x0405
+    "pm25_concentration_measurement": {  # 0x042A
         "MeasuredValue": SensorAttribute(
-            "relative_humidity",
-            "percentage",
-            code_driven=True,
-            family="humidity",
+            "pm_2_5", "concentration", features=("NumericMeasurement",)
         )
     },
-    "ElectricalPowerMeasurement": {  # 0x0090
-        # Values are exposed through a delegate (kind="electrical_power"). All
-        # attributes except ActivePower are optional and must be created.
-        "Voltage": _power("voltage", "volts", "voltage"),
-        "ActiveCurrent": _power("active_current", "ampere", "current"),
-        "ReactiveCurrent": _power("reactive_current", "ampere", "current", ac=True),
-        "ApparentCurrent": _power("apparent_current", "ampere", "current", ac=True),
-        "ActivePower": _power("active_power", "watts", "power", create=False),
-        "ReactivePower": _power("reactive_power", "watts", "reactive_power", ac=True),
-        "ApparentPower": _power("apparent_power", "watts", "apparent_power", ac=True),
-        "RMSVoltage": _power("rms_voltage", "volts", "voltage", ac=True),
-        "RMSCurrent": _power("rms_current", "ampere", "current", ac=True),
-        "RMSPower": _power("rms_power", "watts", "power", ac=True),
-        "Frequency": _power("frequency", "frequency", "frequency", ac=True),
-        "PowerFactor": _power("power_factor", "power_factor", "power_factor", ac=True),
-        "NeutralCurrent": _power("neutral_current", "ampere", "current", ac=True),
-    },
-    "ElectricalEnergyMeasurement": {  # 0x0091
-        # kWh sensors, exposed as EnergyMeasurementStruct in mWh.
-        "CumulativeEnergyImported": SensorAttribute(
-            "energy_imported",
-            "kilowatt_hours",
-            features=("ImportedEnergy", "CumulativeEnergy"),
-            family="energy",
-            kind="electrical_energy",
-        ),
-        "CumulativeEnergyExported": SensorAttribute(
-            "energy_exported",
-            "kilowatt_hours",
-            features=("ExportedEnergy", "CumulativeEnergy"),
-            family="energy",
-            kind="electrical_energy",
-        ),
-    },
-    "PowerSource": {  # 0x002F
-        # BatPercentRemaining is in half percent and requires the Battery
-        # feature (a choice with Wired).
-        "BatPercentRemaining": SensorAttribute(
-            "battery",
-            "battery_percent",
-            features=("Battery",),
-            family="battery",
-            create_attribute=True,
-        ),
-    },
-    "CarbonMonoxideConcentrationMeasurement": {  # 0x040C
-        "MeasuredValue": _concentration("carbon_monoxide")
-    },
-    "CarbonDioxideConcentrationMeasurement": {  # 0x040D
-        "MeasuredValue": _concentration("carbon_dioxide")
-    },
-    "NitrogenDioxideConcentrationMeasurement": {  # 0x0413
-        "MeasuredValue": _concentration("nitrogen_dioxide")
-    },
-    "OzoneConcentrationMeasurement": {  # 0x0415
-        "MeasuredValue": _concentration("ozone")
-    },
-    "PM25ConcentrationMeasurement": {  # 0x042A
-        "MeasuredValue": _concentration("pm_2_5")
-    },
-    "FormaldehydeConcentrationMeasurement": {  # 0x042B
-        "MeasuredValue": _concentration("formaldehyde")
-    },
-    "PM1ConcentrationMeasurement": {  # 0x042C
-        "MeasuredValue": _concentration("pm_1")
-    },
-    "PM10ConcentrationMeasurement": {  # 0x042D
-        "MeasuredValue": _concentration("pm_10")
-    },
-    "TotalVolatileOrganicCompoundsConcentrationMeasurement": {  # 0x042E
-        "MeasuredValue": _concentration("total_voc")
-    },
-    "RadonConcentrationMeasurement": {  # 0x042F
-        "MeasuredValue": _concentration("radon")
-    },
-    "SoilMeasurement": {  # 0x0430
-        # Served by a code driven cluster (kind="soil_moisture"), uint8 in 1 %.
-        "SoilMoistureMeasuredValue": SensorAttribute(
-            "soil_moisture", "percent", family="humidity", kind="soil_moisture"
+    "formaldehyde_concentration_measurement": {  # 0x042B
+        "MeasuredValue": SensorAttribute(
+            "formaldehyde", "concentration", features=("NumericMeasurement",)
         )
     },
-}
-
-# AlarmStateEnum attributes of the code-driven SmokeCoAlarmCluster, bound to binary sensors (ON = Critical alarm).
-# The converter and updater are chosen by binary_sensors.py. Selecting a sensor enables the matching choice feature.
-SENSOR_ATTRIBUTES["SmokeCOAlarm"] = {  # 0x005C
-    "SmokeState": SensorAttribute(
-        "smoke_state",
-        "alarm_state",
-        BinarySensor,
-        features=("SmokeAlarm",),
-        code_driven=True,
-    ),
-    "COState": SensorAttribute(
-        "co_state", "alarm_state", BinarySensor, features=("COAlarm",), code_driven=True
-    ),
-    # Further attributes that follow a binary sensor (see docs/binary-sensors.md):
-    #   hardware_fault   HardwareFaultAlert (ON = fault)
-    #   end_of_service   EndOfServiceAlert (ON = expired)
-    #   test_in_progress TestInProgress (ON = a self test is running, OFF completes it)
-    #   device_muted     DeviceMuted (ON = muted; optional attribute, created when bound)
-    # ExpressedState is recomputed after each change.
-    "HardwareFaultAlert": SensorAttribute(
-        "hardware_fault", "boolean_state", BinarySensor, code_driven=True
-    ),
-    "EndOfServiceAlert": SensorAttribute(
-        "end_of_service", "end_of_service", BinarySensor, code_driven=True
-    ),
-    "TestInProgress": SensorAttribute(
-        "test_in_progress", "boolean_state", BinarySensor, code_driven=True
-    ),
-    "DeviceMuted": SensorAttribute(
-        "device_muted",
-        "mute_state",
-        BinarySensor,
-        code_driven=True,
-        create_attribute=True,
-    ),
+    "pm1_concentration_measurement": {  # 0x042C
+        "MeasuredValue": SensorAttribute(
+            "pm_1", "concentration", features=("NumericMeasurement",)
+        )
+    },
+    "pm10_concentration_measurement": {  # 0x042D
+        "MeasuredValue": SensorAttribute(
+            "pm_10", "concentration", features=("NumericMeasurement",)
+        )
+    },
+    "total_volatile_organic_compounds_concentration_measurement": {  # 0x042E
+        "MeasuredValue": SensorAttribute(
+            "total_voc", "concentration", features=("NumericMeasurement",)
+        )
+    },
+    "radon_concentration_measurement": {  # 0x042F
+        "MeasuredValue": SensorAttribute(
+            "radon", "concentration", features=("NumericMeasurement",)
+        )
+    },
+    "soil_measurement": {  # 0x0430
+        "SoilMoistureMeasuredValue": SensorAttribute("soil_moisture", "percentage")
+    },
 }

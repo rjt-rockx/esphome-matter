@@ -1,31 +1,6 @@
-import logging
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any
-
-_LOGGER = logging.getLogger(__name__)
-
-# Conformance conditions (spec 1.4 appendix "Conformance conditions"): the
-# component always implements Matter; other protocol conditions never apply.
-# Unknown conditions (device-type conditions like Duplicate/Client/Server, or
-# conditions that are defined in prose) evaluate to false.
-TRUE_CONDITIONS = frozenset({"Matter"})
-_LOGGED_DESCRIBED: set[str] = set()
-
-
-def condition_value(name: Any) -> bool:
-    return name in TRUE_CONDITIONS
-
-
-def _note_described() -> None:
-    """`described` conformance is defined in prose; treat it as optional."""
-    key = "described"
-    if key not in _LOGGED_DESCRIBED:
-        _LOGGED_DESCRIBED.add(key)
-        _LOGGER.info(
-            "Conformance rule is 'described' (defined by the element description); "
-            "treating it as optional"
-        )
 
 
 class ConformanceError(ValueError):
@@ -100,6 +75,17 @@ class Conformance:
             raise ConformanceError("Composed conformance contains conflicting choices")
         return choices[0]
 
+    def choice_applies(self, enabled_features: set[str]) -> bool:
+        """Return whether the condition on the choice is met by the enabled features.
+
+        A choice can depend on other features. For example, closure_dimension only requires translation, rotation or
+        modulation when positioning is enabled. A condition that can't be evaluated counts as not met, so it never makes
+        a choice required.
+        """
+        return _rule_choice_applies(self.rule, enabled_features) or any(
+            component.choice_applies(enabled_features) for component in self.components
+        )
+
     def disposition(self, enabled_features: set[str]) -> ConformanceDisposition:
         dispositions = [_rule_disposition(self.rule, enabled_features)]
         dispositions.extend(
@@ -118,17 +104,10 @@ def _rule_choice(rule: Any) -> Choice | None:
     rule_type, payload = next(iter(rule.items()))
     if rule_type == "optional" and isinstance(payload, dict) and "choice" in payload:
         maximum = payload.get("max")
-        return Choice(
-            name=payload["choice"],
-            min=payload.get("min", 1),
-            max=(
-                maximum
-                if maximum is not None
-                else None
-                if payload.get("more") is True
-                else 1
-            ),
-        )
+        minimum = payload.get("min", 0 if maximum is not None else 1)
+        if maximum is None and payload.get("more") is not True:
+            maximum = 1
+        return Choice(payload["choice"], minimum, maximum)
     if rule_type in ("all", "otherwise"):
         choices = [choice for child in payload if (choice := _rule_choice(child))]
         if not choices:
@@ -137,6 +116,17 @@ def _rule_choice(rule: Any) -> Choice | None:
             raise ConformanceError("Conformance contains conflicting choices")
         return choices[0]
     return None
+
+
+def _rule_choice_applies(rule: Any, enabled_features: set[str]) -> bool:
+    if not isinstance(rule, dict) or len(rule) != 1:
+        return False
+    rule_type, payload = next(iter(rule.items()))
+    if rule_type == "optional" and isinstance(payload, dict) and "choice" in payload:
+        return _payload_matches(payload, enabled_features) is True
+    if rule_type in ("all", "otherwise"):
+        return any(_rule_choice_applies(child, enabled_features) for child in payload)
+    return False
 
 
 def _term_matches(term: Any, enabled_features: set[str]) -> bool | None:
@@ -148,7 +138,7 @@ def _term_matches(term: Any, enabled_features: set[str]) -> bool | None:
     if operator == "feature":
         return value in enabled_features
     if operator == "condition":
-        return condition_value(value)
+        return True if value == "Matter" else None
     if operator == "literal":
         return bool(value)
     if operator in ("and", "or"):
@@ -208,32 +198,6 @@ def _combine(left: list[Requirement], right: list[Requirement]) -> list[Requirem
     return combined
 
 
-def _negated_alternatives(term: Any) -> list[Requirement]:
-    """Alternatives for `not <term>`, pushing the negation down (De Morgan)."""
-    if isinstance(term, dict) and len(term) == 1:
-        operator, value = next(iter(term.items()))
-        if operator == "feature":
-            return [Requirement(prohibited_features=frozenset((value,)))]
-        if operator == "condition":
-            return [] if condition_value(value) else [Requirement()]
-        if operator == "not":
-            return _term_alternatives(value)
-        if operator == "or":
-            alternatives = [Requirement()]
-            for child in value:
-                alternatives = _combine(alternatives, _negated_alternatives(child))
-            return alternatives
-        if operator == "and":
-            return [
-                alternative
-                for child in value
-                for alternative in _negated_alternatives(child)
-            ]
-    raise ConformanceError(
-        f"Only negated feature references can currently be resolved: {term!r}"
-    )
-
-
 def _term_alternatives(term: Any) -> list[Requirement]:
     if term is True:
         return [Requirement()]
@@ -243,11 +207,6 @@ def _term_alternatives(term: Any) -> list[Requirement]:
     operator, value = next(iter(term.items()))
     if operator == "feature":
         return [Requirement(required_features=frozenset((value,)))]
-    if operator == "condition":
-        # A true condition adds no feature requirement; a false one can never hold.
-        return [Requirement()] if condition_value(value) else []
-    if operator == "literal":
-        return [Requirement()] if value else []
     if operator == "and":
         alternatives = [Requirement()]
         for child in value:
@@ -258,7 +217,11 @@ def _term_alternatives(term: Any) -> list[Requirement]:
             alternative for child in value for alternative in _term_alternatives(child)
         ]
     if operator == "not":
-        return _negated_alternatives(value)
+        if not isinstance(value, dict) or set(value) != {"feature"}:
+            raise ConformanceError(
+                f"Only negated feature references can currently be resolved: {value!r}"
+            )
+        return [Requirement(prohibited_features=frozenset((value["feature"],)))]
     raise ConformanceError(f"Unsupported conformance term operator: {operator}")
 
 
@@ -293,10 +256,7 @@ def _rule_alternatives(rule: Any) -> list[Requirement]:
         return alternatives
     if rule_type == "disallowed":
         return []
-    if rule_type in ("deprecated", "provisional", "described"):
-        return [Requirement()]
-    if rule_type == "described":
-        _note_described()
+    if rule_type in ("deprecated", "provisional"):
         return [Requirement()]
     raise ConformanceError(f"Unsupported conformance rule type: {rule_type}")
 
@@ -322,10 +282,8 @@ def _select_requirement(
         if requirement.required_features <= enabled_features
     ]
     if satisfied:
-        # Already satisfied by the enabled features: nothing needs to be added,
-        # whichever satisfied alternative is picked (e.g. `PIN | RID | ...` with
-        # both PIN and RID enabled).
-        return min(satisfied, key=lambda r: sorted(r.required_features))
+        # None of these need additional features, so it doesn't matter which one is used.
+        return satisfied[0]
 
     best_score = max(
         len(requirement.required_features & enabled_features)
@@ -352,27 +310,8 @@ def resolve_feature_requirements(
     requirements: list[Conformance],
     feature_conformance: dict[str, Conformance | None],
     enabled_features: set[str],
-    context: str = "",
 ) -> set[str]:
-    """Resolve unambiguous feature dependencies to a fixed point.
-
-    `context` (e.g. "Door Lock cluster on endpoint 1") prefixes every error.
-    """
-    try:
-        return _resolve_feature_requirements(
-            requirements, feature_conformance, enabled_features
-        )
-    except ConformanceError as err:
-        if context:
-            raise type(err)(f"{context}: {err}") from err
-        raise
-
-
-def _resolve_feature_requirements(
-    requirements: list[Conformance],
-    feature_conformance: dict[str, Conformance | None],
-    enabled_features: set[str],
-) -> set[str]:
+    """Resolve unambiguous feature dependencies to a fixed point."""
     enabled = set(enabled_features)
     pending = list(requirements)
     pending.extend(

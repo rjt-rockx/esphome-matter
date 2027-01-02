@@ -1,10 +1,10 @@
 import argparse
-import json
-import re
-import sys
 from collections import defaultdict
 from dataclasses import dataclass, field
+import json
 from pathlib import Path
+import re
+import sys
 from typing import Any
 from xml.etree import ElementTree
 
@@ -19,6 +19,7 @@ EXCLUDED_DEVICE_TYPES = {
     "camera_controller",
     "casting_video_client",
     "casting_video_player",
+    "commissioning_by_proxy",
     "content_app",
     "door_lock_controller",
     "electrical_circuit_breaker",
@@ -45,10 +46,12 @@ EXCLUDED_CLUSTERS = {
     "audio_output",
     "ballast_configuration",
     "channel",
+    "commissioning_proxy",
     "content_app_observer",
     "content_control",
     "content_launcher",
     "dishwasher_alarm",
+    "dishwasher_mode",
     "dynamic_lighting",
     "fault_injection",
     "joint_fabric_administrator",
@@ -58,11 +61,13 @@ EXCLUDED_CLUSTERS = {
     "media_playback",
     "messages",
     "oven_cavity_operational_state",
+    "oven_mode",
     "power_source_configuration",
     "proxy_configuration",
     "proxy_discovery",
     "proxy_valid",
     "pulse_width_modulation",
+    "refrigerator_and_temperature_controlled_cabinet_mode",
     "sample_mei",
     "target_navigator",
     "temperature_controlled_cabinet_topology",
@@ -80,10 +85,15 @@ EXCLUDED_CLUSTERS = {
     "proximity_ranging",
     "smoke_concentration_measurement",
 }
+# Feature codes per cluster that aren't supported by esp-matter as of Matter 1.6
+EXCLUDED_FEATURES = {
+    "occupancy_sensing": {"PRED"},
+}
 
 sys.path.insert(0, str(_DATA_MODEL_PATH))
 try:
     from conformance import Choice, Conformance
+    from overrides import apply_cluster_overrides
 finally:
     sys.path.pop(0)
 
@@ -264,7 +274,8 @@ def parse_conformance(elem, context: str) -> dict | None:
 class Enum:
     name: str  # CamelCase
     type: str  # e.g.: enum8
-    cluster_code: int | None = None
+    # Clusters that use this enum. Empty for global enums.
+    cluster_codes: list[int] = field(default_factory=list)
     items: dict[str, int] = field(default_factory=dict)
 
 
@@ -309,7 +320,8 @@ class CommandArg:
 class Struct:
     name: str  # CamelCase
     fabric_scoped = bool = False
-    cluster_code: int | None = None
+    # Clusters that use this struct. Empty for global structs.
+    cluster_codes: list[int] = field(default_factory=list)
     items: list[CommandArg] = field(default_factory=list)
 
 
@@ -614,9 +626,8 @@ def parse_cluster_elem(elem) -> Cluster:
 
 def parse_enum_elem(elem) -> Enum:
     enum = Enum(name=elem.get("name"), type=elem.get("type"))
-    cluster_elem = elem.find("./cluster")
-    if cluster_elem is not None:
-        enum.cluster_code = int(cluster_elem.get("code"), 0)
+    for cluster_elem in elem.findall("./cluster"):
+        enum.cluster_codes.append(int(cluster_elem.get("code"), 0))
     for item_elem in elem.findall("./item"):
         value_str = item_elem.get("value")
         if "x" not in value_str:
@@ -630,9 +641,8 @@ def parse_enum_elem(elem) -> Enum:
 
 def parse_bitmap_elem(elem) -> Enum:
     bitmap = Enum(name=elem.get("name"), type=elem.get("type"))
-    cluster_elem = elem.find("./cluster")
-    if cluster_elem is not None:
-        bitmap.cluster_code = int(cluster_elem.get("code"), 0)
+    for cluster_elem in elem.findall("./cluster"):
+        bitmap.cluster_codes.append(int(cluster_elem.get("code"), 0))
     for field_item in elem.findall("./field"):
         bitmap.items[field_item.get("name")] = int(field_item.get("mask"), 0)
     return bitmap
@@ -640,9 +650,8 @@ def parse_bitmap_elem(elem) -> Enum:
 
 def parse_struct_elem(elem) -> Struct:
     struct = Struct(name=elem.get("name"))
-    cluster_elem = elem.find("./cluster")
-    if cluster_elem is not None:
-        struct.cluster_code = int(cluster_elem.get("code"), 0)
+    for cluster_elem in elem.findall("./cluster"):
+        struct.cluster_codes.append(int(cluster_elem.get("code"), 0))
     for item_elem in elem.findall("./item"):
         struct.items.append(
             parse_field_elem(
@@ -697,27 +706,42 @@ class FieldResolver:
         self.global_enums = {}
         self.cluster_enums = defaultdict(dict)
         for enum in enums:
-            target = (
-                self.cluster_enums[enum.cluster_code]
-                if enum.cluster_code is not None
-                else self.global_enums
-            )
-            target[enum.name] = enum
+            if not enum.cluster_codes:
+                self.global_enums[enum.name] = enum
+            for cluster_code in enum.cluster_codes:
+                self.cluster_enums[cluster_code][enum.name] = enum
 
         self.cluster_bitmaps = defaultdict(dict)
         for bitmap in bitmaps:
-            if bitmap.cluster_code is not None:
-                self.cluster_bitmaps[bitmap.cluster_code][bitmap.name] = bitmap
+            for cluster_code in bitmap.cluster_codes:
+                self.cluster_bitmaps[cluster_code][bitmap.name] = bitmap
 
         self.global_structs = {}
         self.cluster_structs = defaultdict(dict)
         for struct in structs:
-            target = (
-                self.cluster_structs[struct.cluster_code]
-                if struct.cluster_code is not None
-                else self.global_structs
-            )
-            target[struct.name] = struct
+            if not struct.cluster_codes:
+                self.global_structs[struct.name] = struct
+            for cluster_code in struct.cluster_codes:
+                self.cluster_structs[cluster_code][struct.name] = struct
+
+    def base_type(self, cluster_id: int, type_name: str) -> str:
+        """Return the type behind an enum or bitmap, e.g. enum8. Other types are returned unchanged."""
+        enum = (
+            self.cluster_enums[cluster_id].get(type_name)
+            or self.global_enums.get(type_name)
+            or self.cluster_bitmaps[cluster_id].get(type_name)
+        )
+        return enum.type if enum else type_name
+
+    def bitmap_masks(self, cluster_id: int, type_name: str) -> dict | None:
+        """Return the named bits of a bitmap type, or None for other types."""
+        bitmap = self.cluster_bitmaps.get(cluster_id, {}).get(type_name)
+        if bitmap is None:
+            return None
+        return {
+            camel_case_to_snake_case(name): value
+            for name, value in bitmap.items.items()
+        }
 
     def resolve(self, cluster_id: int, item: CommandArg) -> dict:
         item_type = item.type
@@ -824,55 +848,8 @@ def post_process_events(clusters: list[Cluster], resolver: FieldResolver) -> dic
     return events
 
 
-def apply_command_overrides(commands: dict, overrides: dict) -> None:
-    for cluster_name, cluster_overrides in overrides.items():
-        if cluster_name not in commands:
-            raise ValueError(f"Unknown command override cluster: {cluster_name}")
-
-        for command_name, command_overrides in cluster_overrides.items():
-            if command_name not in commands[cluster_name]:
-                raise ValueError(
-                    f"Unknown command override: {cluster_name}.{command_name}"
-                )
-
-            command = commands[cluster_name][command_name]
-            for key, value in command_overrides.items():
-                if key != "args":
-                    command[key] = value
-                    continue
-
-                args_by_name = {arg["name"]: arg for arg in command["args"]}
-                for arg_override in value:
-                    arg_name = arg_override["name"]
-                    if arg_name not in args_by_name:
-                        raise ValueError(
-                            "Unknown command argument override: "
-                            f"{cluster_name}.{command_name}.{arg_name}"
-                        )
-                    args_by_name[arg_name].update(arg_override)
-
-
-def apply_cluster_overrides(
-    clusters: dict[str, dict], overrides: dict[str, dict]
-) -> None:
-    clusters_by_name = {cluster["name"]: cluster for cluster in clusters.values()}
-    for cluster_name, override in overrides.items():
-        if cluster_name not in clusters_by_name:
-            raise ValueError(f"Unknown cluster override: {cluster_name}")
-        cluster = clusters_by_name[cluster_name]
-        for attribute_id, attribute_override in override.get("attributes", {}).items():
-            if attribute_id not in cluster.get("attributes", {}):
-                raise ValueError(
-                    f"Unknown attribute override: {cluster_name}.{attribute_id}"
-                )
-            cluster["attributes"][attribute_id].update(attribute_override)
-        cluster.update(
-            {key: value for key, value in override.items() if key != "attributes"}
-        )
-
-
 def post_process_clusters(
-    raw_clusters: list[Cluster], commands: dict, events: dict
+    raw_clusters: list[Cluster], commands: dict, events: dict, resolver: FieldResolver
 ) -> dict[str, dict]:
     clusters = {}
     for cluster in sorted(raw_clusters, key=lambda c: c.id):
@@ -901,7 +878,7 @@ def post_process_clusters(
                 {
                     "define": attr.define,
                     "name": attr.name,
-                    "type": attr.type,
+                    "type": resolver.base_type(cluster.id, attr.type),
                     "server": True if attr.side in ("server", "either") else None,
                     "client": True if attr.side in ("client", "either") else None,
                     "min": attr.min,
@@ -909,6 +886,7 @@ def post_process_clusters(
                     "writable": attr.writable,
                     "optional": attr.optional,
                     "default": attr.default,
+                    "bitmap_masks": resolver.bitmap_masks(cluster.id, attr.type),
                     "conformance": attr.conformance,
                 }
             )
@@ -976,22 +954,7 @@ def post_process_device_types(
 
 def fixup(device_types):
     # TODO: doorbell revision is missing
-    # The ZAP XML predates Matter 1.4 revision 2 of the Contact Sensor and
-    # revision 4 of the Occupancy Sensor, which added the Boolean State
-    # Configuration cluster as an optional server cluster.
-    for device_type in device_types.values():
-        if device_type["name"] not in ("contact_sensor", "occupancy_sensor"):
-            continue
-        clusters = device_type["clusters"]
-        if "128" not in clusters:
-            clusters["128"] = {
-                "name": "Boolean State Configuration",
-                "server": True,
-                "client_locked": True,
-            }
-            device_type["clusters"] = dict(
-                sorted(clusters.items(), key=lambda item: int(item[0]))
-            )
+    ...
 
 
 def sanitize_description(description: str) -> str:
@@ -1399,14 +1362,14 @@ def parse_args() -> argparse.Namespace:
         nargs="?",
         type=Path,
         default=Path("../../connectedhomeip/src/app/zap-templates/zcl/data-model/chip"),
-        help=f"path to the ZAP data model",
+        help="path to the ZAP data model",
     )
     parser.add_argument(
         "output_path",
         nargs="?",
         type=Path,
-        default=Path("../components/matter/data_model"),
-        help=f"output path",
+        default=Path("../components/matter/data_model/data"),
+        help="output path",
     )
     return parser.parse_args()
 
@@ -1416,6 +1379,13 @@ def main():
     raw_device_types, raw_clusters, enums, bitmaps, structs = parse_data_model(
         args.data_model_path
     )
+    for cluster in raw_clusters:
+        excluded_features = EXCLUDED_FEATURES.get(cluster_key(cluster.name), ())
+        cluster.features = [
+            feature
+            for feature in cluster.features
+            if feature.code not in excluded_features
+        ]
     documentation_device_types = raw_device_types
     documentation_clusters = raw_clusters
     raw_device_types = [
@@ -1435,34 +1405,31 @@ def main():
     device_types = post_process_device_types(raw_device_types, raw_clusters)
     fixup(device_types)
 
-    with open(args.output_path / "overrides" / "commands.json") as file:
-        command_overrides = json.load(file)
-    apply_command_overrides(commands, command_overrides)
-    clusters = post_process_clusters(raw_clusters, commands, events)
+    clusters = post_process_clusters(raw_clusters, commands, events, field_resolver)
 
-    with open(args.output_path / "overrides" / "clusters.json") as file:
-        cluster_overrides = json.load(file)
-    apply_cluster_overrides(clusters, cluster_overrides)
-
-    with open(args.output_path / "device_types.json", "w") as file:
+    with Path(args.output_path / "device_types.json").open("w") as file:
         json.dump(device_types, file, indent=2)
 
-    with open(args.output_path / "clusters.json", "w") as file:
+    with Path(args.output_path / "clusters.json").open("w") as file:
         json.dump(clusters, file, indent=2)
+
+    # The files above don't contain the overrides, because they are merged when ESPHome loads the data model. Only the
+    # documentation needs them here. This also changes `commands`, because `clusters` refers to the same dicts.
+    apply_cluster_overrides(clusters)
 
     documentation_path = Path(__file__).resolve().parent.parent / "docs" / "generated"
     documentation_path.mkdir(parents=True, exist_ok=True)
-    with open(documentation_path / "commands.md", "w") as file:
+    with Path(documentation_path / "commands.md").open("w") as file:
         file.write(generate_command_documentation(documentation_clusters, commands))
     # with open(documentation_path / "attributes.md", "w") as file:
     #     file.write(generate_attribute_documentation(documentation_clusters))
-    with open(documentation_path / "device_types.md", "w") as file:
+    with Path(documentation_path / "device_types.md").open("w") as file:
         file.write(
             generate_device_type_documentation(
                 device_types, documentation_device_types, documentation_clusters
             )
         )
-    with open(documentation_path / "events.md", "w") as file:
+    with Path(documentation_path / "events.md").open("w") as file:
         file.write(generate_event_documentation(documentation_clusters, events))
 
     arg_types = defaultdict(int)
