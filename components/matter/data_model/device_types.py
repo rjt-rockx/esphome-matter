@@ -4,12 +4,13 @@ import logging
 from pathlib import Path
 
 from esphome import automation
-from esphome.components import binary_sensor, light, switch
+from esphome.components import binary_sensor, fan, light, switch
 import esphome.config_validation as cv
 from esphome.const import CONF_LIGHT_ID
 
 from ..const import (
     CONF_BINARY_SENSOR_ID,
+    CONF_FAN_ID,
     CONF_FIXED_ATTRIBUTES,
     CONF_MAX_LEVEL,
     CONF_MIN_LEVEL,
@@ -219,6 +220,10 @@ class DeviceType:
             schema[cv.Optional(CONF_SWITCH_ID)] = cv.use_id(switch.Switch)
             # Allow the short form `on_off_plug_in_unit: switch_id`.
             return automation.maybe_conf(CONF_SWITCH_ID, schema)
+
+        if self.name == "fan":
+            schema[cv.Optional(CONF_FAN_ID)] = cv.use_id(fan.Fan)
+            return automation.maybe_conf(CONF_FAN_ID, schema)
 
         if self.name == "generic_switch":
             schema[cv.Optional(CONF_BINARY_SENSOR_ID)] = cv.use_id(

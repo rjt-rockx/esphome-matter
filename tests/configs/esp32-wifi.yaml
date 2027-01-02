@@ -39,6 +39,14 @@ matter:
         switch_id: relay
     5:
       generic_switch: button_up
+    6:
+      fan: ceiling_fan
+
+fan:
+  - platform: template
+    id: ceiling_fan
+    name: Ceiling Fan
+    speed_count: 3
 
 binary_sensor:
   - id: button_up
