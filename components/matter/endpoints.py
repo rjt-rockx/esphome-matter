@@ -44,6 +44,9 @@ from .util import iter_matter_actions, maybe_empty, snake_case
 
 _LOGGER = logging.getLogger(__name__)
 
+# Presses that a button counts. esp-matter defaults to 2, which can't tell a triple press.
+MULTI_PRESS_MAX = 3
+
 
 def _on_attribute_schema():
     options = {}
@@ -129,6 +132,7 @@ class Endpoint:
         )
         self._device_types: list[DeviceType] = []
         self._light_variables = {}
+        self._fan_variables = {}
 
     @property
     def endpoint_id(self) -> int:
@@ -455,12 +459,25 @@ class Endpoint:
             light_ = await cg.get_variable(device_config[CONF_LIGHT_ID])
             self._light_variables[device_type.name] = light_
             cg.add(var.register_light(light_, self._endpoint_id))
+        if CONF_FAN_ID in device_config:
+            fan_ = await cg.get_variable(device_config[CONF_FAN_ID])
+            self._fan_variables[device_type.name] = fan_
+            cg.add_define("USE_MATTER_FAN")
+            self.global_includes.add(
+                '#include "esphome/components/matter/entities/fans.h"'
+            )
+            cg.add(var.register_fan(fan_, self._endpoint_id))
         if CONF_LOCK_ID in device_config:
             lock_ = await cg.get_variable(device_config[CONF_LOCK_ID])
             cg.add(var.register_lock(lock_, self._endpoint_id))
         if CONF_SWITCH_ID in device_config:
             switch_ = await cg.get_variable(device_config[CONF_SWITCH_ID])
             cg.add(var.register_switch(switch_, self._endpoint_id))
+        if CONF_BINARY_SENSOR_ID in device_config:
+            button = await cg.get_variable(device_config[CONF_BINARY_SENSOR_ID])
+            cg.add(
+                var.register_generic_switch(button, self._endpoint_id, MULTI_PRESS_MAX)
+            )
 
         # Register extra features
         for enabled_feature in device_config.get(CONF_WITH_FEATURES, ()):
@@ -524,6 +541,18 @@ class Endpoint:
                     )
                 )
 
+        fan = self._fan_variables.get(device_type.name)
+        if fan is not None:
+            lines.append(
+                f"{config_var}.fan_control.fan_mode_sequence = esphome::matter::fan_mode_sequence({fan});"
+            )
+
+        if CONF_BINARY_SENSOR_ID in self._config.get(device_type.conf_key, {}):
+            lines.append(
+                f"{config_var}.switch_cluster.features.momentary_switch_multi_press."
+                f"multi_press_max = {MULTI_PRESS_MAX};"
+            )
+
         # Configure cluster features
         for cluster in device_type.server_clusters:
             if not cluster.required:
@@ -546,6 +575,14 @@ class Endpoint:
                 "  return false;",
             )
         )
+        if fan is not None:
+            # Before other features, so SpeedMax comes from the fan.
+            lines.extend(
+                (
+                    f"if (!esphome::matter::add_fan_features(endpoint, {fan}))",
+                    "  return false;",
+                )
+            )
         return lines
 
     async def _register_sensor_attribute(
