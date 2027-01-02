@@ -7,6 +7,7 @@
 #include "esphome/core/component.h"
 
 #include "entities/lights.h"
+#include "entities/locks.h"
 #include "entities/sensors.h"
 #include "entities/switches.h"
 #include "matter_attributes.h"
@@ -83,6 +84,9 @@ class MatterComponent : public Component {
 #ifdef USE_SWITCH
   void register_switch(switch_::Switch *sw, uint16_t endpoint_id);
 #endif  // USE_SWITCH
+#if defined(USE_LOCK) && defined(USE_MATTER_DOOR_LOCK)
+  void register_lock(lock::Lock *lock, uint16_t endpoint_id);
+#endif  // USE_LOCK && USE_MATTER_DOOR_LOCK
 #ifdef USE_SENSOR
   void register_sensor_attribute(sensor::Sensor *sensor, uint16_t endpoint_id, uint32_t cluster_id,
                                  uint32_t attribute_id, SensorValueConverter converter,

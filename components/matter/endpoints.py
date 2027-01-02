@@ -329,6 +329,22 @@ class Endpoint:
                         f"cluster: {names}. Add it to `{CONF_WITH_FEATURES}`."
                     )
 
+            # PINs, users and credentials aren't implemented, and neither are
+            # the other features, so a bound lock must not advertise any.
+            if (
+                resulting_codes
+                and cluster.conf_key == "door_lock"
+                and CONF_LOCK_ID in self._config.get("door_lock", {})
+            ):
+                names = ", ".join(
+                    cluster.get_feature(code).conf_key
+                    for code in sorted(resulting_codes)
+                )
+                raise cv.Invalid(
+                    f"Matter endpoint {self._endpoint_id} binds a lock, which doesn't "
+                    f"support these features of the door lock cluster: {names}"
+                )
+
             cluster_config = self._cluster_configs[cluster.conf_key]
             for code in inferred_codes:
                 cluster_config.enabled_features[cluster.get_feature(code).name] = True
@@ -439,6 +455,9 @@ class Endpoint:
             light_ = await cg.get_variable(device_config[CONF_LIGHT_ID])
             self._light_variables[device_type.name] = light_
             cg.add(var.register_light(light_, self._endpoint_id))
+        if CONF_LOCK_ID in device_config:
+            lock_ = await cg.get_variable(device_config[CONF_LOCK_ID])
+            cg.add(var.register_lock(lock_, self._endpoint_id))
         if CONF_SWITCH_ID in device_config:
             switch_ = await cg.get_variable(device_config[CONF_SWITCH_ID])
             cg.add(var.register_switch(switch_, self._endpoint_id))
@@ -714,6 +733,10 @@ async def register_endpoints(var, config: ConfigType):
         add_idf_sdkconfig_option(
             sdkconfig_option, sdkconfig_option in enabled_sdkconfig_clusters
         )
+
+    # Compiles the callbacks of the Door Lock server in entities/locks.cpp.
+    if "CONFIG_SUPPORT_DOOR_LOCK_CLUSTER" in enabled_sdkconfig_clusters:
+        cg.add_define("USE_MATTER_DOOR_LOCK")
 
     for global_include in global_includes:
         cg.add_global(cg.RawStatement(global_include), prepend=True)

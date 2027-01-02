@@ -4,12 +4,13 @@ import logging
 from pathlib import Path
 
 from esphome import automation
-from esphome.components import light, switch
+from esphome.components import light, lock, switch
 import esphome.config_validation as cv
 from esphome.const import CONF_LIGHT_ID
 
 from ..const import (
     CONF_FIXED_ATTRIBUTES,
+    CONF_LOCK_ID,
     CONF_MAX_LEVEL,
     CONF_MIN_LEVEL,
     CONF_SWITCH_ID,
@@ -203,6 +204,10 @@ class DeviceType:
             schema[cv.Optional(CONF_SWITCH_ID)] = cv.use_id(switch.Switch)
             # Allow the short form `on_off_plug_in_unit: switch_id`.
             return automation.maybe_conf(CONF_SWITCH_ID, schema)
+
+        if self.name == "door_lock":
+            schema[cv.Optional(CONF_LOCK_ID)] = cv.use_id(lock.Lock)
+            return automation.maybe_conf(CONF_LOCK_ID, schema)
 
         # If a device type is a simple sensor with only a single sensor attribute, the config may be simplified from;
         #   temperature_sensor:
