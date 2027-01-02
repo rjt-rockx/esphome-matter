@@ -8,6 +8,7 @@ directly, without writing automations to keep both sides in sync. What this fork
 
 - `switch_id` for [plugs and relays](docs/device-types.md#plugs-and-relays).
 - `fan_id` for [fans](docs/device-types.md#fans).
+- `binary_sensor_id` for [buttons](docs/device-types.md#generic_switch).
 - [Tests that run the firmware](docs/dev/runtime-tests.md) in QEMU with a Matter controller and the ESPHome API.
 
 > This project is still in early development. The additions of this fork have only been tested in QEMU, not on hardware.

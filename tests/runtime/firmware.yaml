@@ -1,6 +1,11 @@
 # Firmware for the runtime tests, see docs/dev/runtime-tests.md. ESP32 with the Ethernet interface that QEMU emulates.
 esphome:
   name: matter-runtime
+  on_boot:
+    # The first state of a template binary sensor doesn't call callbacks.
+    - binary_sensor.template.publish:
+        id: test_button
+        state: false
 
 esp32:
   toolchain: esp-idf
@@ -33,6 +38,24 @@ api:
             id: refuse_on
             value: !lambda "return refuse;"
 
+    - action: press_button
+      variables:
+        count: int
+        hold_ms: int
+        gap_ms: int
+      then:
+        - repeat:
+            count: !lambda "return count;"
+            then:
+              - binary_sensor.template.publish:
+                  id: test_button
+                  state: true
+              - delay: !lambda "return hold_ms;"
+              - binary_sensor.template.publish:
+                  id: test_button
+                  state: false
+              - delay: !lambda "return gap_ms;"
+
 network:
   enable_ipv6: true
 
@@ -51,6 +74,13 @@ matter:
       temperature_sensor: test_temperature
     6:
       fan: test_fan
+    8:
+      generic_switch: test_button
+
+binary_sensor:
+  - platform: template
+    id: test_button
+    name: Test Button
 
 globals:
   - id: refuse_on

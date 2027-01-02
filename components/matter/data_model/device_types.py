@@ -4,11 +4,12 @@ import logging
 from pathlib import Path
 
 from esphome import automation
-from esphome.components import fan, light, switch
+from esphome.components import binary_sensor, fan, light, switch
 import esphome.config_validation as cv
 from esphome.const import CONF_LIGHT_ID
 
 from ..const import (
+    CONF_BINARY_SENSOR_ID,
     CONF_FAN_ID,
     CONF_FIXED_ATTRIBUTES,
     CONF_MAX_LEVEL,
@@ -30,6 +31,14 @@ ESP_MATTER_DEFAULT_FEATURES = {"room_air_conditioner": ("cooling",)}
 
 # Device types that do nothing else than turning something on and off.
 SWITCH_DEVICE_TYPES = ("on_off_plug_in_unit", "mounted_on_off_control")
+
+# The features of a generic_switch with a button, which sends all momentary switch events.
+BUTTON_FEATURES = (
+    "momentary_switch",
+    "momentary_switch_release",
+    "momentary_switch_long_press",
+    "momentary_switch_multi_press",
+)
 
 
 def _parse_cluster_include(cluster_id: int, data: dict) -> Cluster:
@@ -84,6 +93,13 @@ def _move_to_fixed_attributes(config):
         fixed_attributes[key] = config.pop(key)
     config[CONF_FIXED_ATTRIBUTES] = fixed_attributes
     return config
+
+
+def _add_button_features(config):
+    if CONF_BINARY_SENSOR_ID not in config:
+        return config
+    features = dict.fromkeys((*config.get(CONF_WITH_FEATURES, ()), *BUTTON_FEATURES))
+    return {**config, CONF_WITH_FEATURES: list(features)}
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,6 +225,13 @@ class DeviceType:
             schema[cv.Optional(CONF_FAN_ID)] = cv.use_id(fan.Fan)
             return automation.maybe_conf(CONF_FAN_ID, schema)
 
+        if self.name == "generic_switch":
+            schema[cv.Optional(CONF_BINARY_SENSOR_ID)] = cv.use_id(
+                binary_sensor.BinarySensor
+            )
+            # Allow the short form `generic_switch: binary_sensor_id`.
+            return automation.maybe_conf(CONF_BINARY_SENSOR_ID, schema)
+
         # If a device type is a simple sensor with only a single sensor attribute, the config may be simplified from;
         #   temperature_sensor:
         #     temperature: sensor_id
@@ -222,7 +245,11 @@ class DeviceType:
 
     def schema(self):
         # TODO: only maybe_empty if there are no clusters or features for which a mandatory choice must be made.
-        return cv.All(maybe_empty(self._schema()), _move_to_fixed_attributes)
+        return cv.All(
+            maybe_empty(self._schema()),
+            _move_to_fixed_attributes,
+            _add_button_features,
+        )
 
 
 # class ElectricalSensor(DeviceType):

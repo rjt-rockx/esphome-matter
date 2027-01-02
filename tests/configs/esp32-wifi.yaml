@@ -37,6 +37,8 @@ matter:
     4:
       on_off_light:
         switch_id: relay
+    5:
+      generic_switch: button_up
     6:
       fan: ceiling_fan
 
