@@ -4,11 +4,12 @@ import logging
 from pathlib import Path
 
 from esphome import automation
-from esphome.components import light, switch
+from esphome.components import cover, light, switch
 import esphome.config_validation as cv
 from esphome.const import CONF_LIGHT_ID
 
 from ..const import (
+    CONF_COVER_ID,
     CONF_FIXED_ATTRIBUTES,
     CONF_MAX_LEVEL,
     CONF_MIN_LEVEL,
@@ -29,6 +30,10 @@ ESP_MATTER_DEFAULT_FEATURES = {"room_air_conditioner": ("cooling",)}
 
 # Device types that do nothing else than turning something on and off.
 SWITCH_DEVICE_TYPES = ("on_off_plug_in_unit", "mounted_on_off_control")
+
+# Features of the window_covering cluster that `cover_id` needs. Without position awareness, UpOrOpen and DownOrClose
+# don't reach the cover. Tilt is added at runtime, if the cover supports it.
+COVER_FEATURES = ("lift", "position_aware_lift")
 
 
 def _parse_cluster_include(cluster_id: int, data: dict) -> Cluster:
@@ -203,6 +208,10 @@ class DeviceType:
             schema[cv.Optional(CONF_SWITCH_ID)] = cv.use_id(switch.Switch)
             # Allow the short form `on_off_plug_in_unit: switch_id`.
             return automation.maybe_conf(CONF_SWITCH_ID, schema)
+
+        if self.name == "window_covering":
+            schema[cv.Optional(CONF_COVER_ID)] = cv.use_id(cover.Cover)
+            return automation.maybe_conf(CONF_COVER_ID, schema)
 
         # If a device type is a simple sensor with only a single sensor attribute, the config may be simplified from;
         #   temperature_sensor:

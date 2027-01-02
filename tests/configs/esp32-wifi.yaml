@@ -37,6 +37,8 @@ matter:
     4:
       on_off_light:
         switch_id: relay
+    5:
+      window_covering: blind
 
 binary_sensor:
   - id: button_up
@@ -84,3 +86,9 @@ switch:
   - platform: gpio
     pin: GPIO2
     id: relay
+
+cover:
+  - platform: template
+    id: blind
+    name: Blind
+    optimistic: true

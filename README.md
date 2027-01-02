@@ -7,6 +7,7 @@ work and is merged regularly. The goal here is that the entities in an ESPHome c
 directly, without writing automations to keep both sides in sync. What this fork adds:
 
 - `switch_id` for [plugs and relays](docs/device-types.md#plugs-and-relays).
+- `cover_id` for [covers](docs/device-types.md#covers).
 - [Tests that run the firmware](docs/dev/runtime-tests.md) in QEMU with a Matter controller and the ESPHome API.
 
 > This project is still in early development. The additions of this fork have only been tested in QEMU, not on hardware.
