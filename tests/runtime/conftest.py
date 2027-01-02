@@ -403,6 +403,18 @@ class Matter:
             "value"
         ]
 
+    def reconnect(self, timeout: float = 180) -> None:
+        """Wait for a new session after the device restarted. Requests fail until the old one has timed out."""
+        end = time.monotonic() + timeout
+        while True:
+            try:
+                self.read(0, "BasicInformation", "VendorId")
+                return
+            except MatterError:
+                if time.monotonic() > end:
+                    raise
+                time.sleep(1)
+
     def write(self, ep: int, cluster: str, attribute: str, value: Any) -> None:
         self.request("write", ep=ep, cluster=cluster, attribute=attribute, value=value)
 

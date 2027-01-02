@@ -38,6 +38,7 @@ def test_restart(node, api, device):
     # Switches follow their restore_mode: ALWAYS_OFF and ALWAYS_ON.
     assert api.wait_state("test_switch", lambda s: s.state is False, 10)
     assert api.wait_state("test_boot_switch", lambda s: s.state is True, 10)
+    node.reconnect()
     assert node.read(LIGHT, "LevelControl", "CurrentLevel") == 127
     assert node.read(SWITCH, "OnOff", "OnOff") is False
     assert node.read(BOOT_SWITCH, "OnOff", "OnOff") is True
