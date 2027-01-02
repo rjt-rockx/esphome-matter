@@ -62,6 +62,60 @@ to showing the actual state of the switch.
 After a restart, the `restore_mode` of the switch decides whether it turns on. A Matter controller can override this by
 setting the `StartUpOnOff` attribute.
 
+# Fans
+
+`fan_id` synchronizes an ESPHome fan with the Fan Control cluster of a [`fan`](generated/device_types.md#fan).
+
+```yaml
+matter:
+  endpoints:
+    1:
+      fan: ceiling_fan # Short for `fan_id: ceiling_fan`
+```
+
+The features of the cluster follow from the fan, so there is nothing to enable:
+
+- A fan with speeds gets `SpeedSetting`, and its number of speeds is `SpeedMax` (at most 100).
+- An oscillating fan gets `RockSetting`. ESPHome doesn't know the axis, so it is reported as left to right.
+- A fan with a direction gets `AirflowDirection`.
+
+A percentage is rounded up to the next speed. `PercentSetting` keeps the value that a controller wrote, and
+`PercentCurrent` shows the actual speed. As the Matter specification prescribes, setting `FanMode` to `On` turns the fan
+on at the highest speed. Preset modes aren't exposed, and changing the speed from Matter ends the active preset.
+
+The traits of the fan are read once at boot. If the fan doesn't follow a command from Matter within a second, Matter goes
+back to showing the actual state of the fan.
+
+# Door locks
+
+`lock_id` binds an ESPHome [lock](https://esphome.io/components/lock/) to
+[`door_lock`](generated/device_types.md#door_lock).
+
+```yaml
+matter:
+  endpoints:
+    1:
+      door_lock: front_door # Short for `lock_id: front_door`
+```
+
+> [!WARNING]
+> Every Matter controller that has access to the device can unlock it without a PIN.
+
+PINs, users and credentials aren't supported, so a command that carries a PIN is rejected. Features of the door lock
+cluster can't be enabled together with `lock_id`.
+
+`LockDoor` and `UnlockDoor` are passed on to the lock. The response only says that the command was passed on. What
+Matter shows is the state that the lock publishes:
+
+| ESPHome                                     | Matter `LockState` |
+| ------------------------------------------- | ------------------ |
+| `LOCKED`                                    | Locked             |
+| `UNLOCKED`, `OPEN`                          | Unlocked           |
+| `JAMMED`, `LOCKING`, `UNLOCKING`, `OPENING` | Not fully locked   |
+| unknown                                     | null               |
+
+A restart never locks or unlocks. Opening the latch (`UnboltDoor`) isn't supported.
+
 # Covers
 
 `cover_id` synchronizes an ESPHome cover with [`window_covering`](generated/device_types.md#window_covering).
@@ -122,6 +176,46 @@ switch:
 
 This one is completely different from the other switch clusters. It doesn't support binding and works by sending events
 instead of commands.
+
+Give it a binary sensor to turn a push button into a Matter button:
+
+```yaml
+matter:
+  endpoints:
+    1:
+      generic_switch: wall_button # Short for `binary_sensor_id: wall_button`
+
+binary_sensor:
+  - platform: gpio
+    id: wall_button
+    pin:
+      number: GPIO3
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms # Removes the bounces of the contact
+```
+
+The binary sensor being on means that the button is pressed. The momentary switch features are enabled automatically,
+and the events are sent as follows:
+
+| What you do            | Events                                                                                                            |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Press                  | `InitialPress`, `ShortRelease`, `MultiPressComplete` (1)                                                          |
+| Double press           | `InitialPress`, `ShortRelease`, `InitialPress`, `MultiPressOngoing` (2), `ShortRelease`, `MultiPressComplete` (2) |
+| Hold for half a second | `InitialPress`, `LongPress`, and `LongRelease` when you let go                                                    |
+
+A press belongs to the previous one if it starts within 400 ms of its release, so `MultiPressComplete` follows 400 ms
+after the last release. Up to 3 presses are counted (`MultiPressMax`). After more presses, `MultiPressComplete`
+reports 0. Only the first press of a sequence can become a long press. These times can't be changed.
+
+A button that is already held while the device starts sends nothing.
+
+#### Without a binary sensor
+
+You can also send the events yourself, for example for a latching switch.
 
 ```yaml
 matter:
@@ -304,9 +398,7 @@ The following device types are untested. Many of them can still successfully be 
 types can be done with the [set_attribute](actions.md#set_attribute) action and [on_attribute](actions.md#on_attribute)
 trigger.
 
-- [`door_lock`](generated/device_types.md#door_lock)
 - [`aggregator`](generated/device_types.md#aggregator)
-- [`generic_switch`](generated/device_types.md#generic_switch)
 - [`power_source`](generated/device_types.md#power_source)
 - [`ota_requestor`](generated/device_types.md#ota_requestor)
 - [`bridged_node`](generated/device_types.md#bridged_node)
@@ -316,7 +408,6 @@ trigger.
 - [`battery_storage`](generated/device_types.md#battery_storage)
 - [`secondary_network_interface`](generated/device_types.md#secondary_network_interface)
 - [`mode_select`](generated/device_types.md#mode_select)
-- [`fan`](generated/device_types.md#fan)
 - [`air_purifier`](generated/device_types.md#air_purifier)
 - [`water_freeze_detector`](generated/device_types.md#water_freeze_detector)
 - [`water_valve`](generated/device_types.md#water_valve)

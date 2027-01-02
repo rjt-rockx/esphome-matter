@@ -45,6 +45,9 @@ from .util import iter_matter_actions, maybe_empty, snake_case
 
 _LOGGER = logging.getLogger(__name__)
 
+# Presses that a button counts. esp-matter defaults to 2, which can't tell a triple press.
+MULTI_PRESS_MAX = 3
+
 
 def _on_attribute_schema():
     options = {}
@@ -131,6 +134,7 @@ class Endpoint:
         self._device_types: list[DeviceType] = []
         self._light_variables = {}
         self._cover_variables = {}
+        self._fan_variables = {}
 
     @property
     def endpoint_id(self) -> int:
@@ -332,6 +336,22 @@ class Endpoint:
                         f"cluster: {names}. Add it to `{CONF_WITH_FEATURES}`."
                     )
 
+            # PINs, users and credentials aren't implemented, and neither are
+            # the other features, so a bound lock must not advertise any.
+            if (
+                resulting_codes
+                and cluster.conf_key == "door_lock"
+                and CONF_LOCK_ID in self._config.get("door_lock", {})
+            ):
+                names = ", ".join(
+                    cluster.get_feature(code).conf_key
+                    for code in sorted(resulting_codes)
+                )
+                raise cv.Invalid(
+                    f"Matter endpoint {self._endpoint_id} binds a lock, which doesn't "
+                    f"support these features of the door lock cluster: {names}"
+                )
+
             cluster_config = self._cluster_configs[cluster.conf_key]
             for code in inferred_codes:
                 cluster_config.enabled_features[cluster.get_feature(code).name] = True
@@ -442,9 +462,25 @@ class Endpoint:
             light_ = await cg.get_variable(device_config[CONF_LIGHT_ID])
             self._light_variables[device_type.name] = light_
             cg.add(var.register_light(light_, self._endpoint_id))
+        if CONF_FAN_ID in device_config:
+            fan_ = await cg.get_variable(device_config[CONF_FAN_ID])
+            self._fan_variables[device_type.name] = fan_
+            cg.add_define("USE_MATTER_FAN")
+            self.global_includes.add(
+                '#include "esphome/components/matter/entities/fans.h"'
+            )
+            cg.add(var.register_fan(fan_, self._endpoint_id))
+        if CONF_LOCK_ID in device_config:
+            lock_ = await cg.get_variable(device_config[CONF_LOCK_ID])
+            cg.add(var.register_lock(lock_, self._endpoint_id))
         if CONF_SWITCH_ID in device_config:
             switch_ = await cg.get_variable(device_config[CONF_SWITCH_ID])
             cg.add(var.register_switch(switch_, self._endpoint_id))
+        if CONF_BINARY_SENSOR_ID in device_config:
+            button = await cg.get_variable(device_config[CONF_BINARY_SENSOR_ID])
+            cg.add(
+                var.register_generic_switch(button, self._endpoint_id, MULTI_PRESS_MAX)
+            )
 
         # The cover mapping is created by the build callback, see _make_device_type_lines().
         cover_features = ()
@@ -489,6 +525,7 @@ class Endpoint:
         return [
             "{",
             f"{feature_ns}::config_t feature_config{{}};",
+            "esphome::matter::keep_state_after_restart(feature_config);",
             *attribute_lines,
             f"if ({feature_ns}::add({cluster_var}, &feature_config) != ESP_OK)",
             "  return false;",
@@ -498,7 +535,8 @@ class Endpoint:
     def _make_device_type_lines(self, device_type: DeviceType, index: int):
         config_var = f"device_config_{index}"
         lines = [
-            f"esp_matter::endpoint::{device_type.namespace}::config_t {config_var}{{}};"
+            f"esp_matter::endpoint::{device_type.namespace}::config_t {config_var}{{}};",
+            f"esphome::matter::keep_state_after_restart({config_var});",
         ]
 
         if device_type.name in ("color_temperature_light", "extended_color_light"):
@@ -517,6 +555,18 @@ class Endpoint:
                         f"esphome::matter::conversion::to_matter::color_temperature({traits_var}.get_max_mireds());",
                     )
                 )
+
+        fan = self._fan_variables.get(device_type.name)
+        if fan is not None:
+            lines.append(
+                f"{config_var}.fan_control.fan_mode_sequence = esphome::matter::fan_mode_sequence({fan});"
+            )
+
+        if CONF_BINARY_SENSOR_ID in self._config.get(device_type.conf_key, {}):
+            lines.append(
+                f"{config_var}.switch_cluster.features.momentary_switch_multi_press."
+                f"multi_press_max = {MULTI_PRESS_MAX};"
+            )
 
         # Configure cluster features
         for cluster in device_type.server_clusters:
@@ -547,6 +597,14 @@ class Endpoint:
                 "  return false;",
             )
         )
+        if fan is not None:
+            # Before other features, so SpeedMax comes from the fan.
+            lines.extend(
+                (
+                    f"if (!esphome::matter::add_fan_features(endpoint, {fan}))",
+                    "  return false;",
+                )
+            )
         return lines
 
     async def _register_sensor_attribute(
@@ -734,6 +792,10 @@ async def register_endpoints(var, config: ConfigType):
         add_idf_sdkconfig_option(
             sdkconfig_option, sdkconfig_option in enabled_sdkconfig_clusters
         )
+
+    # Compiles the callbacks of the Door Lock server in entities/locks.cpp.
+    if "CONFIG_SUPPORT_DOOR_LOCK_CLUSTER" in enabled_sdkconfig_clusters:
+        cg.add_define("USE_MATTER_DOOR_LOCK")
 
     for global_include in global_includes:
         cg.add_global(cg.RawStatement(global_include), prepend=True)

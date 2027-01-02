@@ -50,6 +50,15 @@ void MatterComponent::configure_cover(cover::Cover *cover, uint16_t endpoint_id,
 }
 
 void MatterCoverMapping::initialize() {
+  // esp-matter stores these in flash on every change, which is often while the
+  // cover moves. This limits it to once every few seconds.
+  for (uint32_t attribute_id :
+       {wc::Attributes::CurrentPositionLiftPercent100ths::Id, wc::Attributes::CurrentPositionLiftPercentage::Id,
+        wc::Attributes::CurrentPositionTiltPercent100ths::Id, wc::Attributes::CurrentPositionTiltPercentage::Id}) {
+    if (auto *attribute = esp_matter::attribute::get(this->endpoint_id(), wc::Id, attribute_id))
+      esp_matter::attribute::set_deferred_persistence(attribute);
+  }
+
   this->cover_->add_on_state_callback([this]() { this->push_(); });
   this->push_();
 }
