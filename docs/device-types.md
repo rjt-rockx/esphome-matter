@@ -62,6 +62,30 @@ to showing the actual state of the switch.
 After a restart, the `restore_mode` of the switch decides whether it turns on. A Matter controller can override this by
 setting the `StartUpOnOff` attribute.
 
+# Fans
+
+`fan_id` synchronizes an ESPHome fan with the Fan Control cluster of a [`fan`](generated/device_types.md#fan).
+
+```yaml
+matter:
+  endpoints:
+    1:
+      fan: ceiling_fan # Short for `fan_id: ceiling_fan`
+```
+
+The features of the cluster follow from the fan, so there is nothing to enable:
+
+- A fan with speeds gets `SpeedSetting`, and its number of speeds is `SpeedMax` (at most 100).
+- An oscillating fan gets `RockSetting`. ESPHome doesn't know the axis, so it is reported as left to right.
+- A fan with a direction gets `AirflowDirection`.
+
+A percentage is rounded up to the next speed. `PercentSetting` keeps the value that a controller wrote, and
+`PercentCurrent` shows the actual speed. As the Matter specification prescribes, setting `FanMode` to `On` turns the fan
+on at the highest speed. Preset modes aren't exposed, and changing the speed from Matter ends the active preset.
+
+The traits of the fan are read once at boot. If the fan doesn't follow a command from Matter within a second, Matter goes
+back to showing the actual state of the fan.
+
 # Switches
 
 For a complete overview of supported actions, see the documentation on [actions](actions.md).
@@ -333,7 +357,6 @@ trigger.
 - [`battery_storage`](generated/device_types.md#battery_storage)
 - [`secondary_network_interface`](generated/device_types.md#secondary_network_interface)
 - [`mode_select`](generated/device_types.md#mode_select)
-- [`fan`](generated/device_types.md#fan)
 - [`air_purifier`](generated/device_types.md#air_purifier)
 - [`water_freeze_detector`](generated/device_types.md#water_freeze_detector)
 - [`water_valve`](generated/device_types.md#water_valve)

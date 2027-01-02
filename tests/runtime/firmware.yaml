@@ -72,6 +72,8 @@ matter:
       on_off_plug_in_unit: test_switch
     3:
       temperature_sensor: test_temperature
+    6:
+      fan: test_fan
     8:
       generic_switch: test_button
 
@@ -100,6 +102,27 @@ light:
     default_transition_length: 0s
     gamma_correct: 1.0
     restore_mode: ALWAYS_OFF
+
+# Logs every call, and turns itself off again while refuse_on is set.
+fan:
+  - platform: template
+    id: test_fan
+    name: Test Fan
+    speed_count: 3
+    has_direction: true
+    has_oscillating: true
+    restore_mode: ALWAYS_OFF
+    on_state:
+      - logger.log:
+          format: "fan published state=%d speed=%d"
+          args: ["id(test_fan).state", "id(test_fan).speed"]
+    on_turn_on:
+      - if:
+          condition:
+            lambda: "return id(refuse_on);"
+          then:
+            - logger.log: "fan refused"
+            - fan.turn_off: test_fan
 
 # Not optimistic, so it only changes state when the action publishes one.
 switch:
