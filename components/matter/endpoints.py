@@ -1,4 +1,4 @@
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 import logging
 
@@ -8,7 +8,7 @@ from esphome.components.binary_sensor import BinarySensor
 from esphome.components.esp32 import add_idf_sdkconfig_option
 from esphome.config import Config
 import esphome.config_validation as cv
-from esphome.const import CONF_ID, CONF_LIGHT_ID, CONF_TRIGGER_ID
+from esphome.const import CONF_ID, CONF_LIGHT_ID, CONF_NAME, CONF_TRIGGER_ID
 from esphome.core import CORE, ID
 from esphome.types import ConfigType
 
@@ -31,6 +31,7 @@ from .data_model.conformance import (
     resolve_feature_requirements,
 )
 from .data_model.device_types import (
+    COVER_FEATURES,
     DEVICE_TYPES,
     DEVICE_TYPES_BY_CONF_KEY,
     DEVICE_TYPES_BY_ID,
@@ -43,6 +44,9 @@ from .types import MatterAttributeTrigger, MatterEndpointRef
 from .util import iter_matter_actions, maybe_empty, snake_case
 
 _LOGGER = logging.getLogger(__name__)
+
+# Presses that a button counts. esp-matter defaults to 2, which can't tell a triple press.
+MULTI_PRESS_MAX = 3
 
 
 def _on_attribute_schema():
@@ -128,8 +132,27 @@ class Endpoint:
             _ClusterConfig
         )
         self._device_types: list[DeviceType] = []
+        # Set by set_endpoint_tags()
+        self.label: str | None = None
+        self.number: int | None = None
         self._light_variables = {}
+        self._cover_variables = {}
+        self._fan_variables = {}
         self._climate_variables = {}
+
+    @property
+    def device_type_keys(self) -> list[str]:
+        return [key for key in self._config if key in DEVICE_TYPES_BY_CONF_KEY]
+
+    @property
+    def entity_ids(self) -> list[ID]:
+        """The ESPHome entities that are bound to the device types."""
+        return [
+            value
+            for key in self.device_type_keys
+            for conf_key, value in self._config[key].items()
+            if isinstance(value, ID) and conf_key != CONF_ID
+        ]
 
     @property
     def endpoint_id(self) -> int:
@@ -191,6 +214,7 @@ class Endpoint:
             for feature_name in (
                 *device_config.get(CONF_WITH_FEATURES, ()),
                 *ESP_MATTER_DEFAULT_FEATURES.get(config_key, ()),
+                *(COVER_FEATURES if CONF_COVER_ID in device_config else ()),
             ):
                 feature = cluster.get_feature(feature_name)
                 if feature is not None:
@@ -336,6 +360,22 @@ class Endpoint:
                         f"cluster: {names}. Add it to `{CONF_WITH_FEATURES}`."
                     )
 
+            # PINs, users and credentials aren't implemented, and neither are
+            # the other features, so a bound lock must not advertise any.
+            if (
+                resulting_codes
+                and cluster.conf_key == "door_lock"
+                and CONF_LOCK_ID in self._config.get("door_lock", {})
+            ):
+                names = ", ".join(
+                    cluster.get_feature(code).conf_key
+                    for code in sorted(resulting_codes)
+                )
+                raise cv.Invalid(
+                    f"Matter endpoint {self._endpoint_id} binds a lock, which doesn't "
+                    f"support these features of the door lock cluster: {names}"
+                )
+
             cluster_config = self._cluster_configs[cluster.conf_key]
             for code in inferred_codes:
                 cluster_config.enabled_features[cluster.get_feature(code).name] = True
@@ -446,17 +486,43 @@ class Endpoint:
             light_ = await cg.get_variable(device_config[CONF_LIGHT_ID])
             self._light_variables[device_type.name] = light_
             cg.add(var.register_light(light_, self._endpoint_id))
+        if CONF_FAN_ID in device_config:
+            fan_ = await cg.get_variable(device_config[CONF_FAN_ID])
+            self._fan_variables[device_type.name] = fan_
+            cg.add_define("USE_MATTER_FAN")
+            self.global_includes.add(
+                '#include "esphome/components/matter/entities/fans.h"'
+            )
+            cg.add(var.register_fan(fan_, self._endpoint_id))
+        if CONF_LOCK_ID in device_config:
+            lock_ = await cg.get_variable(device_config[CONF_LOCK_ID])
+            cg.add(var.register_lock(lock_, self._endpoint_id))
         if CONF_SWITCH_ID in device_config:
             switch_ = await cg.get_variable(device_config[CONF_SWITCH_ID])
             cg.add(var.register_switch(switch_, self._endpoint_id))
+        if CONF_BINARY_SENSOR_ID in device_config:
+            button = await cg.get_variable(device_config[CONF_BINARY_SENSOR_ID])
+            cg.add(
+                var.register_generic_switch(button, self._endpoint_id, MULTI_PRESS_MAX)
+            )
 
         if CONF_CLIMATE_ID in device_config:
             climate_ = await cg.get_variable(device_config[CONF_CLIMATE_ID])
             self._climate_variables[device_type.name] = climate_
             cg.add(var.register_climate(climate_, self._endpoint_id))
 
+        # The cover mapping is created by the build callback, see _make_device_type_lines().
+        cover_features = ()
+        if CONF_COVER_ID in device_config:
+            cover_features = COVER_FEATURES
+            cover_ = await cg.get_variable(device_config[CONF_COVER_ID])
+            self._cover_variables[device_type.name] = cover_
+
         # Register extra features
-        for enabled_feature in device_config.get(CONF_WITH_FEATURES, ()):
+        for enabled_feature in (
+            *device_config.get(CONF_WITH_FEATURES, ()),
+            *cover_features,
+        ):
             for cluster in device_type.server_clusters:
                 if feature := cluster.get_feature(enabled_feature):
                     cluster_config = self._cluster_configs[cluster.conf_key]
@@ -488,6 +554,7 @@ class Endpoint:
         return [
             "{",
             f"{feature_ns}::config_t feature_config{{}};",
+            "esphome::matter::keep_state_after_restart(feature_config);",
             *attribute_lines,
             f"if ({feature_ns}::add({cluster_var}, &feature_config) != ESP_OK)",
             "  return false;",
@@ -497,7 +564,8 @@ class Endpoint:
     def _make_device_type_lines(self, device_type: DeviceType, index: int):
         config_var = f"device_config_{index}"
         lines = [
-            f"esp_matter::endpoint::{device_type.namespace}::config_t {config_var}{{}};"
+            f"esp_matter::endpoint::{device_type.namespace}::config_t {config_var}{{}};",
+            f"esphome::matter::keep_state_after_restart({config_var});",
         ]
 
         if device_type.name in ("color_temperature_light", "extended_color_light"):
@@ -517,6 +585,18 @@ class Endpoint:
                     )
                 )
 
+        fan = self._fan_variables.get(device_type.name)
+        if fan is not None:
+            lines.append(
+                f"{config_var}.fan_control.fan_mode_sequence = esphome::matter::fan_mode_sequence({fan});"
+            )
+
+        if CONF_BINARY_SENSOR_ID in self._config.get(device_type.conf_key, {}):
+            lines.append(
+                f"{config_var}.switch_cluster.features.momentary_switch_multi_press."
+                f"multi_press_max = {MULTI_PRESS_MAX};"
+            )
+
         # Configure cluster features
         for cluster in device_type.server_clusters:
             if not cluster.required:
@@ -532,6 +612,13 @@ class Endpoint:
                 lines.append(
                     f"{config_var}.{cluster.espm_namespace}.feature_flags = {flags};"
                 )
+
+        if cover := self._cover_variables.get(device_type.name):
+            # After the feature flags, because it adds tilt to them.
+            lines.append(
+                f"esphome::matter::global_matter_component->configure_cover({cover}, {self._endpoint_id}, "
+                f"{config_var}.window_covering);"
+            )
 
         climate_ = self._climate_variables.get(device_type.name)
         if climate_ is not None:
@@ -549,6 +636,14 @@ class Endpoint:
             lines.extend(
                 (
                     f"if (!esphome::matter::add_thermostat_limits({climate_}, endpoint))",
+                    "  return false;",
+                )
+            )
+        if fan is not None:
+            # Before other features, so SpeedMax comes from the fan.
+            lines.extend(
+                (
+                    f"if (!esphome::matter::add_fan_features(endpoint, {fan}))",
                     "  return false;",
                 )
             )
@@ -643,6 +738,12 @@ class Endpoint:
                     self._make_add_feature_lines(cluster, feature, cluster_var)
                 )
 
+        if self.label is not None:
+            label = cg.safe_exp(self.label)
+            lines.append(f"esphome::matter::set_label_tag(endpoint, {label});")
+        elif self.number is not None:
+            lines.append(f"esphome::matter::set_number_tag(endpoint, {self.number});")
+
         lines.extend(("return true;", "}"))
         return "\n".join(lines)
 
@@ -659,6 +760,42 @@ class Endpoint:
             if enabled_features.get(feature.name, False)
         ]
         return sorted(features, key=lambda feature: feature.bit)
+
+
+def _entity_name(config, entity_id: ID) -> str | None:
+    """Find the name of an entity in the ESPHome config."""
+    if isinstance(config, dict):
+        if config.get(CONF_ID) == entity_id:
+            return config.get(CONF_NAME)
+        config = config.values()
+    elif not isinstance(config, list):
+        return None
+    for value in config:
+        if name := _entity_name(value, entity_id):
+            return name
+    return None
+
+
+def set_endpoint_tags(endpoints: list[Endpoint], full_config: dict) -> None:
+    """Tag endpoints that share a device type, because Matter requires a way to tell them apart.
+
+    The tag holds the name of the ESPHome entity, which Home Assistant uses as the name of the endpoint.
+    """
+    device_types = Counter(
+        conf_key for endpoint in endpoints for conf_key in endpoint.device_type_keys
+    )
+    number = 0
+    for endpoint in endpoints:
+        if all(device_types[conf_key] < 2 for conf_key in endpoint.device_type_keys):
+            continue
+        for entity_id in endpoint.entity_ids:
+            if name := _entity_name(full_config, entity_id):
+                # Matter allows 64 bytes.
+                endpoint.label = name.encode()[:64].decode(errors="ignore")
+                break
+        else:
+            number += 1
+            endpoint.number = number
 
 
 class EndpointRegistry:
@@ -728,10 +865,16 @@ async def register_endpoints(var, config: ConfigType):
         }
     )
 
-    for endpoint in CORE.data[CONF_MATTER][CONF_ENDPOINTS]:
+    endpoints = CORE.data[CONF_MATTER][CONF_ENDPOINTS]
+    set_endpoint_tags(list(endpoints), CORE.config)
+    for endpoint in endpoints:
         await endpoint.register(var)
         global_includes.update(endpoint.global_includes)
         enabled_sdkconfig_clusters.update(endpoint.enabled_sdkconfig_options)
+
+    # A device with Groups must have the Groupcast cluster on the root node, which esp-matter adds if this is enabled.
+    if "CONFIG_SUPPORT_GROUPS_CLUSTER" in enabled_sdkconfig_clusters:
+        enabled_sdkconfig_clusters.add("CONFIG_SUPPORT_GROUPCAST_CLUSTER")
 
     # Set sdkconfig options to compile the correct clusters.
     for cluster in CLUSTERS:
@@ -739,6 +882,10 @@ async def register_endpoints(var, config: ConfigType):
         add_idf_sdkconfig_option(
             sdkconfig_option, sdkconfig_option in enabled_sdkconfig_clusters
         )
+
+    # Compiles the callbacks of the Door Lock server in entities/locks.cpp.
+    if "CONFIG_SUPPORT_DOOR_LOCK_CLUSTER" in enabled_sdkconfig_clusters:
+        cg.add_define("USE_MATTER_DOOR_LOCK")
 
     for global_include in global_includes:
         cg.add_global(cg.RawStatement(global_include), prepend=True)

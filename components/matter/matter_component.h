@@ -6,8 +6,12 @@
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
 
+#include "entities/covers.h"
+#include "entities/fans.h"
+#include "entities/generic_switches.h"
 #include "entities/climates.h"
 #include "entities/lights.h"
+#include "entities/locks.h"
 #include "entities/sensors.h"
 #include "entities/switches.h"
 #include "matter_attributes.h"
@@ -78,6 +82,14 @@ class MatterComponent : public Component {
   std::vector<MatterAttributeTriggerBase *> attribute_triggers_;
 
   // Register ESPHome entities
+#ifdef USE_COVER
+  // Called while the endpoint is built: the cluster config depends on the cover.
+  void configure_cover(cover::Cover *cover, uint16_t endpoint_id,
+                       esp_matter::cluster::window_covering::config_t &config);
+#endif  // USE_COVER
+#ifdef USE_MATTER_FAN
+  void register_fan(fan::Fan *fan, uint16_t endpoint_id);
+#endif  // USE_MATTER_FAN
 #ifdef USE_CLIMATE
   void register_climate(climate::Climate *climate, uint16_t endpoint_id);
 #endif  // USE_CLIMATE
@@ -87,6 +99,9 @@ class MatterComponent : public Component {
 #ifdef USE_SWITCH
   void register_switch(switch_::Switch *sw, uint16_t endpoint_id);
 #endif  // USE_SWITCH
+#if defined(USE_LOCK) && defined(USE_MATTER_DOOR_LOCK)
+  void register_lock(lock::Lock *lock, uint16_t endpoint_id);
+#endif  // USE_LOCK && USE_MATTER_DOOR_LOCK
 #ifdef USE_SENSOR
   void register_sensor_attribute(sensor::Sensor *sensor, uint16_t endpoint_id, uint32_t cluster_id,
                                  uint32_t attribute_id, SensorValueConverter converter,
@@ -96,6 +111,7 @@ class MatterComponent : public Component {
   void register_binary_sensor_attribute(binary_sensor::BinarySensor *sensor, uint16_t endpoint_id, uint32_t cluster_id,
                                         uint32_t attribute_id, BinarySensorValueConverter converter,
                                         MatterAttributeSetter setter = nullptr);
+  void register_generic_switch(binary_sensor::BinarySensor *sensor, uint16_t endpoint_id, uint8_t multi_press_max);
 #endif  // USE_BINARY_SENSOR
 
   // Public wrapper around the protected Component scheduler; used by the

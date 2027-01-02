@@ -38,7 +38,21 @@ matter:
       on_off_light:
         switch_id: relay
     5:
+      generic_switch: button_up
+    6:
+      fan: ceiling_fan
+    7:
+      door_lock: front_door
+    8:
+      window_covering: blind
+    9:
       thermostat: heater
+
+fan:
+  - platform: template
+    id: ceiling_fan
+    name: Ceiling Fan
+    speed_count: 3
 
 binary_sensor:
   - id: button_up
@@ -82,6 +96,23 @@ sensor:
   - platform: internal_temperature
     id: internal_temp
 
+switch:
+  - platform: gpio
+    pin: GPIO2
+    id: relay
+
+lock:
+  - platform: template
+    id: front_door
+    name: Front Door
+    optimistic: true
+
+cover:
+  - platform: template
+    id: blind
+    name: Blind
+    optimistic: true
+
 climate:
   - platform: thermostat
     id: heater
@@ -98,8 +129,3 @@ climate:
       - switch.turn_off: relay
     heat_action:
       - switch.turn_on: relay
-
-switch:
-  - platform: gpio
-    pin: GPIO2
-    id: relay
